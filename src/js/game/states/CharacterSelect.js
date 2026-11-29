@@ -238,6 +238,7 @@ class CharacterSelect {
       align: "left",
       animate: true
     });
+      game.onMenuIn && game.onMenuIn.dispatch('characterSelect', this.characterCarousel);
 
     let index = 0;
     this.characterManager.getCharacterList().forEach(character => {
@@ -291,6 +292,7 @@ class CharacterSelect {
       activeAlpha: 1,
       inactiveAlpha: 0.5
     });
+      game.onMenuIn && game.onMenuIn.dispatch('characterAction', this.actionMenu);
 
     this.actionMenu.addItem(__("Select||Seleccionar"), () => this.confirmSelection());
     if (this.selectedCharacter?.unlockedSkills?.length) {
@@ -325,6 +327,7 @@ class CharacterSelect {
       align: "left",
       animate: true
     });
+      game.onMenuIn && game.onMenuIn.dispatch('characterSkills', this.skillsCarousel);
 
     let i = 0;
     let selectedIndex = 0;
@@ -487,6 +490,7 @@ class CharacterSelect {
       align: "left",
       animate: true
     });
+      game.onMenuIn && game.onMenuIn.dispatch('characterCustomization', this.customizationMenu);
 
     const slots = [
       { id: 'front_hair', label: __("Front hair||Pelo frontal") },
@@ -896,6 +900,7 @@ class CharacterSelect {
       align: "left",
       animate: true
     });
+        game.onMenuIn && game.onMenuIn.dispatch('characterItemList', this.itemListMenu);
   
     let selectedIndex = 0;
   
@@ -1090,6 +1095,7 @@ class CharacterSelect {
       align: "left",
       animate: true
     });
+      game.onMenuIn && game.onMenuIn.dispatch('characterLayerColor', this.layerColorMenu);
 
     const appearance = this.selectedCharacter?.appearance;
     const tints = appearance?.tints || {};

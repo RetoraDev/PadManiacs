@@ -64,6 +64,7 @@ class AchievementsMenu {
       disableConfirm: true,
       disableCancel: true
     });
+    game.onMenuIn && game.onMenuIn.dispatch('achievements', this.carousel);
     
     // Toggle button
     /** @type {Text} Header text showing the current achievements section. */

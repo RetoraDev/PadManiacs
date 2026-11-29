@@ -224,6 +224,7 @@ class ResultsMulti extends Results {
       fgcolor: '#ffffff',
       margin: { top: 0, bottom: 0, left: 0, right: 0 },
     });
+    game.onMenuIn && game.onMenuIn.dispatch('resultsMulti', menu);
     
     menu.addItem(__("Next||Siguiente"), () => {
       game.state.start("SongSelect", true, false, null, window.selectStartingIndex + 1, true, "auto", this.gameResults.playlistKey);

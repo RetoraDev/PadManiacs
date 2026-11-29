@@ -336,6 +336,7 @@ class SongStats {
         margin: { left: 4, right: 4 },
         disableCancel: disableCancel
       });
+      game.onMenuIn && game.onMenuIn.dispatch('songStats', carousel);
       
       this.tabContent.addChild(carousel);
       
@@ -400,6 +401,7 @@ class SongStats {
       disableConfirm: true,
       disableCancel: true
     });
+    game.onMenuIn && game.onMenuIn.dispatch('songStatsDifficulty', diffCarousel);
     this.tabContent.addChild(diffCarousel);
     
     diffs.forEach((diff, index) => {

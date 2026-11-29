@@ -288,6 +288,7 @@ class Results {
       bgcolor: 'brown',
       fgcolor: '#ffffff'
     });
+    game.onMenuIn && game.onMenuIn.dispatch('results', menu);
     
     menu.addItem(__("Next||Siguiente"), () => {
       game.state.start("SongSelect", true, false, null, window.selectStartingIndex + 1, true, "auto", this.gameData.playlistKey);

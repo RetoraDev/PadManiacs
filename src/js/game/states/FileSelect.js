@@ -190,6 +190,7 @@ class FileSelect {
       animate: true,
       disableCancel: !this.allowCancel
     });
+    game.onMenuIn && game.onMenuIn.dispatch('fileSelect', this.carousel);
     
     this.carousel.onCancel.add(() => {
       if (this.history.length > 0) {

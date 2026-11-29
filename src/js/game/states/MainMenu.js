@@ -254,7 +254,8 @@ class MainMenu {
     carousel.addItem(__("Settings||Ajustes"), () => this.showSettings());
     carousel.addItem(__("Extras||Extras"), () => this.showExtras());
     
-    game.onMenuIn.dispatch('home', carousel);
+    game.onMenuIn && game.onMenuIn.dispatch('home', carousel);
+    carousel.menuName = 'home';
     
     if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS) {
       carousel.addItem(__("Exit||Salir"), () => this.confirmExit());
@@ -280,8 +281,11 @@ class MainMenu {
       this.keepBackgroundMusic = true;
       game.state.start("Playlists");
     });
-    game.onMenuIn.dispatch('startGame', carousel);
-    carousel.addItem(__("< Back||< Volver"), () => this.showHomeMenu());
+    
+    carousel.addItem(__("< (Back|Volver)"), () => this.showHomeMenu());
+    game.onMenuIn && game.onMenuIn.dispatch('startGame', carousel);
+    carousel.menuName = 'startGame';
+    
     carousel.onCancel.add(() => this.showHomeMenu());
   }
 
@@ -311,7 +315,8 @@ class MainMenu {
       });
     }
     
-    game.onMenuIn.dispatch('extraSongs', carousel);
+    game.onMenuIn && game.onMenuIn.dispatch('extraSongs', carousel);
+    carousel.menuName = 'extraSongs';
     carousel.addItem(__("< Back||< Volver"), () => this.startGame());
     carousel.onCancel.add(() => this.startGame());
   }
@@ -339,7 +344,8 @@ class MainMenu {
     carousel.addItem(__("Community||Comunidad"), () => this.showCommunity());
     carousel.addItem(__("Credits||Créditos"), () => this.showCredits());
     
-    game.onMenuIn.dispatch('extras', carousel);
+    game.onMenuIn && game.onMenuIn.dispatch('extras', carousel);
+    carousel.menuName = 'extras';
     carousel.addItem(__("< Back||< Volver"), () => this.showHomeMenu());
     carousel.onCancel.add(() => this.showHomeMenu());
   }

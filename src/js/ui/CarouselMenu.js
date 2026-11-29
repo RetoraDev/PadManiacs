@@ -49,6 +49,9 @@ class CarouselMenu extends Phaser.Sprite {
       gradient: true,
       itemHeight: 8,
       itemSpacing: 1,
+      menuName: null,
+      dispatchMenuIn: true,
+      dispatchMenuOut: true,
       ...config,
       margin: { top: 4, bottom: 4, left: 4, right: 4, ...(config.margin || {}) },
     };
@@ -101,12 +104,19 @@ class CarouselMenu extends Phaser.Sprite {
     this.lastPress = 0;
     /** @type {number} Timestamp of the last update tick */
     this.lastUpdate = 0;
+    /** @type {?string} Optional menu id for onMenuIn/onMenuOut dispatch */
+    this.menuName = this.config.menuName || null;
+    /** @type {boolean} Guards duplicate onMenuOut dispatch */
+    this._menuOutDispatched = false;
     
     this.setupInput();
     
     if (!this.config.silent) {
       window.mainCarousel = this;
       game.add.existing(this);
+    }
+    if (this.menuName && this.config.dispatchMenuIn && game.onMenuIn) {
+      game.onMenuIn.dispatch(this.menuName, this);
     }
   }
   
@@ -915,6 +925,10 @@ class CarouselMenu extends Phaser.Sprite {
    * Clears the menu state and destroys the sprite.
    */
   destroy() {
+    if (!this._menuOutDispatched && this.menuName && game.onMenuOut) {
+      this._menuOutDispatched = true;
+      try { game.onMenuOut.dispatch(this.menuName, this); } catch (e) {}
+    }
     this.disposed = true;
     this.clear();
     super.destroy();

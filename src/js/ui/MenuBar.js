@@ -87,16 +87,37 @@ class MenuBar extends Phaser.Graphics {
 
   /**
    * Replaces all top-level menu sections.
-   * @param {Array<object>} sections - Section definitions with label/items/condition.
+   * @param {Array<object>} sections - Section definitions with id/label/items/condition.
    */
   setSections(sections) {
-    this.sections = (sections || []).map(s => ({
-      label: s.label,
-      items: s.items || [],
-      condition: s.condition,
-      text: null, x: 0, width: 0
-    }));
+    this.sections = (sections || []).map(s => this._normalizeSection(s));
     this._layoutSections();
+  }
+
+  _normalizeSection(s = {}) {
+    return {
+      id: s.id != null ? String(s.id) : null,
+      label: s.label,
+      items: Array.isArray(s.items) ? s.items.map(it => this._normalizeItem(it)) : [],
+      condition: s.condition,
+      hidden: !!s.hidden,
+      text: null, x: 0, width: 0
+    };
+  }
+
+  _normalizeItem(it = {}) {
+    if (it.separator) return { separator: true, id: it.id != null ? String(it.id) : null, condition: it.condition, hidden: !!it.hidden };
+    const item = {
+      id: it.id != null ? String(it.id) : null,
+      label: it.label,
+      callback: it.callback,
+      submenu: Array.isArray(it.submenu) ? it.submenu.map(s => this._normalizeItem(s)) : it.submenu,
+      condition: it.condition,
+      enabledCondition: it.enabledCondition,
+      disabled: !!it.disabled,
+      hidden: !!it.hidden
+    };
+    return item;
   }
 
   /**
@@ -112,10 +133,10 @@ class MenuBar extends Phaser.Graphics {
   /**
    * Checks whether a section should be visible.
    * @param {object} section - Section object.
-   * @returns {boolean} True when section has no condition or condition returns truthy.
+   * @returns {boolean} True when section is not hidden and condition passes.
    */
   _isSectionVisible(section) {
-    return !section.condition || section.condition();
+    return !section.hidden && (!section.condition || section.condition());
   }
 
   /**
@@ -256,14 +277,14 @@ class MenuBar extends Phaser.Graphics {
   }
 
   /**
-   * Filters menu items by `condition`, skipping invalid/leading separators.
+   * Filters menu items by `condition`/`hidden`, skipping invalid/leading separators.
    * @param {Array<object>} items - Item definitions.
    * @returns {Array<object>} Visible items.
    */
   _getVisibleItems(items) {
     let previous, previousVisible;
     return (items || []).filter(it => {
-      const conditionMet = !it.condition || it.condition();
+      const conditionMet = !it.hidden && (!it.condition || it.condition());
       const validSeparator = it.separator ? previous && previousVisible && !previous.separator : true;
       
       previous = it;
@@ -527,6 +548,157 @@ class MenuBar extends Phaser.Graphics {
     }
 
     if (!p.isDown) this._pressedItem = null;
+  }
+
+  // ===== Mod API =====
+
+  getSectionById(id) {
+    const sid = String(id);
+    return this.sections.find(s => s && s.id === sid) || null;
+  }
+
+  getSectionIndexById(id) {
+    const sid = String(id);
+    return this.sections.findIndex(s => s && s.id === sid);
+  }
+
+  addSection(section, position = null) {
+    const sec = this._normalizeSection(section);
+    if (!sec.id) sec.id = `section_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const idx = this._resolveInsertIndex(this.sections, position, true);
+    this.sections.splice(idx, 0, sec);
+    this._layoutSections();
+    return sec;
+  }
+
+  removeSection(id) {
+    const i = this.getSectionIndexById(id);
+    if (i === -1) return false;
+    this.sections.splice(i, 1);
+    this.closeAllMenus();
+    this._layoutSections();
+    return true;
+  }
+
+  setSectionHidden(id, hidden = true) {
+    const s = this.getSectionById(id);
+    if (!s) return false;
+    s.hidden = !!hidden;
+    this.closeAllMenus();
+    this._layoutSections();
+    return true;
+  }
+
+  moveSection(id, position) {
+    const i = this.getSectionIndexById(id);
+    if (i === -1) return false;
+    const [sec] = this.sections.splice(i, 1);
+    const to = this._resolveInsertIndex(this.sections, position, true);
+    this.sections.splice(to, 0, sec);
+    this.closeAllMenus();
+    this._layoutSections();
+    return true;
+  }
+
+  findItem(id, items = null) {
+    const sid = String(id);
+    const list = items || this.sections;
+    for (let i = 0; i < list.length; i++) {
+      const node = list[i];
+      if (!node) continue;
+      if (node.id === sid) return { item: node, parent: null, index: i, items: list, section: items ? null : node };
+      const children = Array.isArray(node.items) ? node.items : (Array.isArray(node.submenu) ? node.submenu : null);
+      if (children) {
+        const found = this._findItemInList(sid, children, node);
+        if (found) { if (!items) found.section = node; return found; }
+      }
+    }
+    return null;
+  }
+
+  _findItemInList(sid, list, parent) {
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (!it) continue;
+      if (it.id === sid) return { item: it, parent, index: i, items: list };
+      if (Array.isArray(it.submenu)) {
+        const found = this._findItemInList(sid, it.submenu, it);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
+  addItem(sectionId, item, position = null) {
+    const sec = this.getSectionById(sectionId);
+    if (!sec) return null;
+    const norm = this._normalizeItem(item);
+    if (!norm.separator && !norm.id) norm.id = `item_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const idx = this._resolveInsertIndex(sec.items, position, false);
+    sec.items.splice(idx, 0, norm);
+    this.closeAllMenus();
+    this._layoutSections();
+    return norm;
+  }
+
+  addSubmenuItem(parentItemId, item, position = null) {
+    const found = this.findItem(parentItemId);
+    if (!found || !found.item || found.item.separator) return null;
+    if (!Array.isArray(found.item.submenu)) found.item.submenu = [];
+    const norm = this._normalizeItem(item);
+    if (!norm.separator && !norm.id) norm.id = `item_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const idx = this._resolveInsertIndex(found.item.submenu, position, false);
+    found.item.submenu.splice(idx, 0, norm);
+    this.closeAllMenus();
+    return norm;
+  }
+
+  removeItem(id) {
+    const found = this.findItem(id);
+    if (!found || !found.items) return false;
+    found.items.splice(found.index, 1);
+    this.closeAllMenus();
+    this._layoutSections();
+    return true;
+  }
+
+  setItemHidden(id, hidden = true) {
+    const found = this.findItem(id);
+    if (!found || !found.item) return false;
+    found.item.hidden = !!hidden;
+    this.closeAllMenus();
+    this._layoutSections();
+    return true;
+  }
+
+  moveItem(id, position) {
+    const found = this.findItem(id);
+    if (!found || !found.items) return false;
+    const [item] = found.items.splice(found.index, 1);
+    const to = this._resolveInsertIndex(found.items, position, false, id);
+    found.items.splice(Math.max(0, Math.min(to, found.items.length)), 0, item);
+    this.closeAllMenus();
+    this._layoutSections();
+    return true;
+  }
+
+  _resolveInsertIndex(list, position, isSection, movingId = null) {
+    if (position == null) return list.length;
+    if (typeof position === 'number') return Math.max(0, Math.min(position, list.length));
+    if (typeof position === 'string') {
+      if (position === 'start') return 0;
+      if (position === 'end') return list.length;
+    }
+    if (typeof position === 'object') {
+      const refId = String(position.before || position.after || '');
+      if (!refId) return list.length;
+      let idx = list.findIndex(x => x && String(x.id) === refId);
+      if (idx === -1) return list.length;
+      if (movingId && String(list[idx].id) === String(movingId)) idx = list.findIndex(x => x && String(x.id) === refId);
+      if (position.before) return idx;
+      if (position.after) return idx + 1;
+    }
+    return list.length;
   }
 
   /**

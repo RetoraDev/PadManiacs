@@ -410,6 +410,7 @@ class Editor {
       fgcolor: "#ffffff",
       animate: true
     });
+    game.onMenuIn && game.onMenuIn.dispatch('editorMain', this.mainCarousel);
   
     this.mainCarousel.addItem("(File|Archivo)", () => this.showFileMenu());
     this.mainCarousel.addItem("(Edit|Editar)", () => this.showEditMenu());
@@ -719,7 +720,7 @@ class Editor {
     carousel.addItem("(New Song|Nueva Canción)", () => this.createNewSongAndReload());
     carousel.addItem("(Load Song|Cargar Canción)", () => this.loadSong());
   
-    game.onMenuIn.dispatch("editorFile", carousel);
+    game.onMenuIn && game.onMenuIn.dispatch("editorFile", carousel);
   
     carousel.addItem("< (Back|Volver)", () => this.showHomeScreen());
     carousel.onCancel.add(() => this.showHomeScreen());
@@ -2153,6 +2154,7 @@ class Editor {
       inactiveAlpha: 0.6,
       activeAlpha: 1
     });
+    game.onMenuIn && game.onMenuIn.dispatch('editorContext', contextMenu);
   
     if (this.selectedNotes.length === 0) {
       contextMenu.addItem("(Place Mine|Colocar Mina)", () => this.placeMine(this.cursorColumn, this.cursorBeat));
@@ -3397,6 +3399,7 @@ class Editor {
       fgcolor: "#ffffff",
       animate: true
     });
+    game.onMenuIn && game.onMenuIn.dispatch('editorSetDifficulty', carousel);
 
     types.forEach(type => {
       carousel.addItem(type, () => {
@@ -3430,6 +3433,7 @@ class Editor {
       fgcolor: "#ffffff",
       animate: true
     });
+    game.onMenuIn && game.onMenuIn.dispatch('editorSetRating', carousel);
 
     for (let i = 1; i <= 20; i++) {
       carousel.addItem(i.toString(), () => {
@@ -3694,6 +3698,7 @@ class Editor {
       fgcolor: "#ffffff",
       animate: true
     });
+    game.onMenuIn && game.onMenuIn.dispatch('editorEditBgChangeFiles', carousel);
   
     this.song.chart.backgrounds.forEach((bg, index) => {
       const fileName = bg.file ? bg.file.split("/").pop() : "(No file|Sin archivo)";
@@ -3917,6 +3922,7 @@ class Editor {
       itemSpacing: 1,
       margin: { top: 2, bottom: 2, left: 2, right: 2 }
     });
+    game.onMenuIn && game.onMenuIn.dispatch('editorMarkers', menu);
     overlay.add(menu);
 
     items.forEach(it => menu.addItem(it.label, null, { beat: it.beat }));

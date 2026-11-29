@@ -62,6 +62,7 @@ class Addons {
       animate: true,
       crop: false
     });
+    game.onMenuIn && game.onMenuIn.dispatch('addons', this.carousel);
     
     /** @type {boolean} Whether a reload is required after addon changes. */
     this.needsReload = false;

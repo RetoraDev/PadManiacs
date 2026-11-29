@@ -183,6 +183,7 @@ class SongSelect {
       doubleClickConfirm: true,
       margin: { left: 2 }
     });
+    game.onMenuIn && game.onMenuIn.dispatch('songSelect', this.songCarousel);
 
     // Add songs to carousel
     if (this.songs.length === 0) {
@@ -425,6 +426,7 @@ class SongSelect {
       align: "center",
       animate: true
     });
+    game.onMenuIn && game.onMenuIn.dispatch('difficultySelect', this.difficultyCarousel);
     
     this.difficultyCarousel.onSelect.add((index) => {
       song.lastDifficultySelectedIndex = index;
@@ -475,6 +477,7 @@ class SongSelect {
       align: "center",
       animate: true
     });
+    game.onMenuIn && game.onMenuIn.dispatch('gamemodeSelect', this.gamemodeCarousel);
     
     this.gamemodeCarousel.onSelect.add((index) => {
       window.lastGameModeSelectedIndex = index;
