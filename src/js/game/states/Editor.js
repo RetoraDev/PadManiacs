@@ -411,6 +411,7 @@ class Editor {
       animate: true
     });
     game.onMenuIn && game.onMenuIn.dispatch('editorMain', this.mainCarousel);
+    this.mainCarousel.menuName = 'editorMain';
   
     this.mainCarousel.addItem("(File|Archivo)", () => this.showFileMenu());
     this.mainCarousel.addItem("(Edit|Editar)", () => this.showEditMenu());
@@ -419,8 +420,6 @@ class Editor {
     this.mainCarousel.addItem("< (Exit|Salir)", () => this.exitEditor());
   
     this.mainCarousel.onCancel.add(() => this.exitEditor());
-  
-    game.onMenuIn.dispatch("editorMain", this.mainCarousel);
   
     this.songInfoText = new Text(240 - 4, 4, this.getSongInfoText());
     this.songInfoText.anchor.x = 1;
@@ -921,7 +920,8 @@ class Editor {
     carousel.addItem("(Charts|Charts)", () => this.showChartsMenu());
     carousel.addItem("(Metadata|Metadatos)", () => this.showMetadataEdit());
   
-    game.onMenuIn.dispatch("editorEdit", carousel);
+    game.onMenuIn && game.onMenuIn.dispatch("editorEdit", carousel);
+    carousel.menuName = 'editorEdit';
   
     carousel.addItem("< (Back|Volver)", () => this.showHomeScreen());
     carousel.onCancel.add(() => this.showHomeScreen());
@@ -944,7 +944,8 @@ class Editor {
     carousel.addItem("(Export images & videos|Exportar imágenes y videos)", () => this.exportBackgroundsOnly());
     carousel.addItem("(Export videos only|Exportar solo videos)", () => this.exportVideosOnly());
   
-    game.onMenuIn.dispatch("editorProject", carousel);
+    game.onMenuIn && game.onMenuIn.dispatch("editorProject", carousel);
+    carousel.menuName = 'editorProject';
   
     carousel.addItem("< (Back|Volver)", () => this.showHomeScreen());
     carousel.onCancel.add(() => this.showHomeScreen());
@@ -970,7 +971,8 @@ class Editor {
   
     carousel.addItem("+ (Add Difficulty|Agregar Dificultad)", () => this.addNewDifficulty());
   
-    game.onMenuIn.dispatch("editorCharts", carousel);
+    game.onMenuIn && game.onMenuIn.dispatch("editorCharts", carousel);
+    carousel.menuName = 'editorCharts';
   
     carousel.addItem("< (Back|Volver)", () => this.showEditMenu());
     carousel.onCancel.add(() => this.showEditMenu());
@@ -993,7 +995,8 @@ class Editor {
     carousel.addItem("(Set Difficulty Rating|Establecer Nivel de Dificultad)", () => this.setDifficultyRating(difficultyIndex));
     carousel.addItem("(Delete Difficulty|Eliminar Dificultad)", () => this.deleteDifficulty(difficultyIndex));
   
-    game.onMenuIn.dispatch("editorChartOptions", carousel);
+    game.onMenuIn && game.onMenuIn.dispatch("editorChartOptions", carousel);
+    carousel.menuName = 'editorChartOptions';
   
     carousel.addItem("< (Back|Volver)", () => this.showChartsMenu());
     carousel.onCancel.add(() => this.showChartsMenu());
@@ -1036,7 +1039,8 @@ class Editor {
       carousel.addItem(__(`${diff.type} (${diff.rating}) - ${noteCount} (notes|notas)`), () => this.startPlaytest(index), { difficulty: diff, index: index });
     });
   
-    game.onMenuIn.dispatch("editorPlaytest", carousel);
+    game.onMenuIn && game.onMenuIn.dispatch("editorPlaytest", carousel);
+    carousel.menuName = 'editorPlaytest';
   
     carousel.addItem("< (Back|Volver)", () => this.showHomeScreen());
     carousel.onCancel.add(() => this.showHomeScreen());

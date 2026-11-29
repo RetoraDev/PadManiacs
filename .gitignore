@@ -48,3 +48,4 @@ src/static/nw_ia32/*
 !src/static/nw_ia32/padmaniacs.exe
 o.txt
 u.txt
+src/static/pywebview-wrapper/Goal.txt

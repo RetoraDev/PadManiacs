@@ -184,6 +184,7 @@ class SongSelect {
       margin: { left: 2 }
     });
     game.onMenuIn && game.onMenuIn.dispatch('songSelect', this.songCarousel);
+    this.songCarousel.menuName = 'songSelect';
 
     // Add songs to carousel
     if (this.songs.length === 0) {
@@ -204,7 +205,10 @@ class SongSelect {
       });
     }
     
-    game.onMenuIn.dispatch('songList', this.songCarousel);
+    if (this.songCarousel.menuName !== 'songList') {
+      game.onMenuIn && game.onMenuIn.dispatch('songList', this.songCarousel);
+      this.songCarousel.menuName = 'songList';
+    }
     
     // Move to the starting index
     this.songCarousel.selectedIndex = this.startingIndex;
@@ -427,6 +431,7 @@ class SongSelect {
       animate: true
     });
     game.onMenuIn && game.onMenuIn.dispatch('difficultySelect', this.difficultyCarousel);
+    this.difficultyCarousel.menuName = 'difficultySelect';
     
     this.difficultyCarousel.onSelect.add((index) => {
       song.lastDifficultySelectedIndex = index;
@@ -435,8 +440,6 @@ class SongSelect {
     if (song.lastDifficultySelectedIndex) {
       this.difficultyCarousel.selectIndex(song.lastDifficultySelectedIndex);
     }
-    
-    game.onMenuIn.dispatch('difficulty', this.difficultyCarousel);
     
     // Add difficulties
     song.difficulties.sort((a, b) => a.rating - b.rating).forEach((diff, index) => {
@@ -478,6 +481,7 @@ class SongSelect {
       animate: true
     });
     game.onMenuIn && game.onMenuIn.dispatch('gamemodeSelect', this.gamemodeCarousel);
+    this.gamemodeCarousel.menuName = 'gamemodeSelect';
     
     this.gamemodeCarousel.onSelect.add((index) => {
       window.lastGameModeSelectedIndex = index;
@@ -486,8 +490,6 @@ class SongSelect {
     if (window.lastGameModeSelectedIndex) {
       this.gamemodeCarousel.selectIndex(window.lastGameModeSelectedIndex);
     }
-    
-    game.onMenuIn.dispatch('gamemode', this.gamemodeCarousel);
     
     this.gamemodeCarousel.addItem(__("Single Player||Un Jugador"), () => this.startGame(song, difficultyIndex, true));
     this.gamemodeCarousel.addItem(__("Multiplayer||Multijugador"), () => this.showMultiplayerScreen(song, difficultyIndex));

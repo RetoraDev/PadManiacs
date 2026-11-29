@@ -225,6 +225,7 @@ class ResultsMulti extends Results {
       margin: { top: 0, bottom: 0, left: 0, right: 0 },
     });
     game.onMenuIn && game.onMenuIn.dispatch('resultsMulti', menu);
+    menu.menuName = 'resultsMulti';
     
     menu.addItem(__("Next||Siguiente"), () => {
       game.state.start("SongSelect", true, false, null, window.selectStartingIndex + 1, true, "auto", this.gameResults.playlistKey);
@@ -232,7 +233,5 @@ class ResultsMulti extends Results {
     menu.addItem(__("Continue||Continuar"), () => game.state.start("SongSelect", true, false, null, window.selectStartingIndex, false, "auto", this.gameResults.playlistKey));
     menu.addItem(__("Retry||Reintentar"), () => game.state.start("PlayMulti", true, false, this.config, undefined, undefined, undefined, this.gameResults.playlistKey));
     menu.addItem(__("Quit||Salir"), () => game.state.start("MainMenu"));
-    
-    game.onMenuIn.dispatch('results_multi', menu);
   }
 }

@@ -196,7 +196,8 @@ class Addons {
       }
     ));
     
-    game.onMenuIn.dispatch('addonDetails', this.carousel);
+    game.onMenuIn && game.onMenuIn.dispatch('addonDetails', this.carousel);
+    this.carousel.menuName = 'addonDetails';
     
     this.carousel.addItem(__("< Back||< Volver"), () => this.loadAddons());
     this.carousel.onCancel.add(() => this.loadAddons());

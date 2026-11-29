@@ -289,6 +289,7 @@ class Results {
       fgcolor: '#ffffff'
     });
     game.onMenuIn && game.onMenuIn.dispatch('results', menu);
+    menu.menuName = 'results';
     
     menu.addItem(__("Next||Siguiente"), () => {
       game.state.start("SongSelect", true, false, null, window.selectStartingIndex + 1, true, "auto", this.gameData.playlistKey);
@@ -302,8 +303,6 @@ class Results {
     }
     menu.addItem(__("Retry||Reintentar"), () => game.state.start("Play", true, false, this.gameData.song, this.gameData.song.difficultyIndex, undefined, undefined, this.gameData.playlistKey));
     menu.addItem(__("Quit||Salir"), () => game.state.start("MainMenu"));
-    
-    game.onMenuIn.dispatch('results', menu);
   }
   
   /**

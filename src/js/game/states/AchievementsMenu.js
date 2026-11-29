@@ -65,12 +65,11 @@ class AchievementsMenu {
       disableCancel: true
     });
     game.onMenuIn && game.onMenuIn.dispatch('achievements', this.carousel);
+    this.carousel.menuName = 'achievements';
     
     // Toggle button
     /** @type {Text} Header text showing the current achievements section. */
     this.toggleText = new Text(4, 3, __("Showing: Unlocked||Sección: Desbloqueados"));
-    
-    game.onMenuIn.dispatch('achievements', this.carousel);
     
     this.updateAchievementsList();
   }
