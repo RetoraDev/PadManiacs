@@ -17,16 +17,21 @@ window.canvasFocused = true;
  */
 const saveAccount = () => localStorage.setItem("Account", JSON.stringify(Account));
 
+const WEBGL_FALLBACK_FLAG = 'pm_webgl_fallback_notice';
+
 /**
  * Initializes and starts the Phaser game
  */
 const bootGame = () => {
-  if (game) game.destroy();
-  /** @type {Phaser.Game} Main Phaser game instance */
-  game = new Phaser.Game({
+  if (game) {
+    try { game.destroy(); } catch (e) {}
+  }
+
+  const requestedRenderer = Account.settings.renderer;
+  const createGame = renderer => new Phaser.Game({
     width: 240,
     height: 140,
-    renderer: Account.settings.renderer,
+    renderer,
     scaleMode: Phaser.ScaleManager.SHOW_ALL,
     crisp: Account.settings.pixelated,
     antialias: false,
@@ -58,6 +63,26 @@ const bootGame = () => {
     },
     ...(window.GameConfig || {})
   });
+
+  try {
+    /** @type {Phaser.Game} Main Phaser game instance */
+    game = createGame(requestedRenderer);
+  } catch (error) {
+    console.error('[bootGame] Failed to initialize game renderer', error);
+    const usingWebGL = requestedRenderer === Phaser.WEBGL || requestedRenderer === 2;
+    if (usingWebGL) {
+      try {
+        Account.settings.renderer = Phaser.CANVAS;
+        saveAccount();
+        localStorage.setItem(WEBGL_FALLBACK_FLAG, '1');
+      } catch (e) {
+        console.error('[bootGame] Failed to persist WebGL fallback', e);
+      }
+      window.location.reload();
+      return;
+    }
+    throw error;
+  }
 };
 
 window.onload = bootGame;
