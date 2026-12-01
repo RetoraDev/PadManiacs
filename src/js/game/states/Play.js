@@ -165,7 +165,7 @@ class Play {
       backgroundMusic.stop();
     }
 
-    if (CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS && this.song) {
+    if ((CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW) && this.song) {
       try {
         let chartTitle = '';
         let chartAuthor = '';
@@ -1822,9 +1822,9 @@ class Play {
   shutdown() {
     this.shootingDown = true;
 
-    if (CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS) {
+    if (CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW) {
       try {
-        // TODO: Restore window title to "PadManiacs"
+        // TODO: Restore window title to "PadManiacs" (NW.js/pywebview)
       } catch (e) {}
     }
     

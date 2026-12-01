@@ -360,26 +360,7 @@ class NodeFileEntry {
   }
 
   getMimeType(filename) {
-    const ext = filename.split('.').pop().toLowerCase();
-    const mimeTypes = {
-      'png': 'image/png',
-      'jpg': 'image/jpeg',
-      'jpeg': 'image/jpeg',
-      'gif': 'image/gif',
-      'bmp': 'image/bmp',
-      'mp3': 'audio/mpeg',
-      'wav': 'audio/wav',
-      'ogg': 'audio/ogg',
-      'mp4': 'video/mp4',
-      'avi': 'video/x-msvideo',
-      'mov': 'video/quicktime',
-      'sm': 'text/plain',
-      'ssc': 'text/plain',
-      'json': 'application/json',
-      'txt': 'text/plain'
-    };
-    
-    return mimeTypes[ext] || 'application/octet-stream';
+    return FileTools.getMimeType(filename);
   }
 }
 

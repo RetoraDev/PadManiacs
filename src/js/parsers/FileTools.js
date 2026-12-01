@@ -342,7 +342,7 @@ class FileTools {
     }
 
     // Si es un path de archivo local (Cordova/NWJS)
-    if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS) {
+    if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW) {
       // NW.js fallback: try reading as a filesystem path
       if (typeof require !== 'undefined') {
         try {
@@ -363,5 +363,31 @@ class FileTools {
     }
 
     throw new Error(`Unsupported URL type: ${url}`);
+  }
+  
+  // TODO: Documentation
+  getMimeType(filename) {
+    const ext = FileTools.getExtension(filename);
+    const mimeTypes = {
+      'png': 'image/png',
+      'jpg': 'image/jpeg',
+      'jpeg': 'image/jpeg',
+      'gif': 'image/gif',
+      'bmp': 'image/bmp',
+      'mp3': 'audio/mpeg',
+      'wav': 'audio/wav',
+      'ogg': 'audio/ogg',
+      'mp4': 'video/mp4',
+      'avi': 'video/x-msvideo',
+      'av1': 'video/x-msvideo',
+      'mpeg': 'video/x-msvideo',
+      'mov': 'video/quicktime',
+      'sm': 'text/plain',
+      'ssc': 'text/plain',
+      'json': 'application/json',
+      'txt': 'text/plain'
+    };
+    
+    return mimeTypes[ext] || 'application/octet-stream';
   }
 }

@@ -57,10 +57,14 @@ class InteractiveInterface {
       { label: 'Exit', action: () => this.exit() }
     ];
     
-    const nwTargets = new BuildSystem().getNwjsTargets();
-    this.nwjsBuildMenu = [
-      { label: 'All NW.js Targets', action: () => this.runBuild(['--nwjs']) },
+    const buildSystem = new BuildSystem();
+    const nwTargets = buildSystem.getNwjsTargets();
+    const extraTargets = buildSystem.getExtraTargets();
+    this.desktopBuildMenu = [
+      { label: 'All Desktop NW.js Targets', action: () => this.runBuild(['--nwjs']) },
       ...nwTargets.map(t => ({ label: t.name, action: () => this.runBuild([`--nwjs:${t.id}`]) })),
+      { label: 'All Extra Desktop Targets', action: () => this.runBuild(['--extra']) },
+      ...extraTargets.map(t => ({ label: t.name, action: () => this.runBuild([`--extra:${t.id}`]) })),
       { label: 'Back to Build Menu', action: () => this.showBuildMenu() }
     ];
 
@@ -70,7 +74,7 @@ class InteractiveInterface {
       { label: 'Production Build (All Platforms)', action: () => this.runBuild(['--all', '--minify']) },
       { label: 'Web Platform Only', action: () => this.runBuild(['--web']) },
       { label: 'Android Platform Only', action: () => this.runBuild(['--cordova', '--zipalign']) },
-      { label: 'NW.js Desktop...', action: () => this.showNwjsBuildMenu() },
+      { label: 'Desktop...', action: () => this.showDesktopBuildMenu() },
       { label: 'Custom Build...', action: () => this.showCustomBuildMenu() },
       { label: 'Back to Main Menu', action: () => this.showMainMenu() }
     ];
@@ -249,8 +253,10 @@ class InteractiveInterface {
     
     console.log(this.color('Build Options:', 'yellow'));
     console.log('  --cordova        Build Android platform only');
-    console.log('  --nwjs           Build all configured NW.js desktop targets');
-    console.log('  --nwjs:<id>      Build one NW.js target (e.g. --nwjs:win-ia32)');
+    console.log('  --nwjs           Build all configured desktop NW.js targets');
+    console.log('  --nwjs:<id>      Build one desktop NW.js target (e.g. --nwjs:win-x64)');
+    console.log('  --extra          Build all configured extra desktop targets');
+    console.log('  --extra:<id>     Build one extra desktop target (e.g. --extra:pywebview-linux)');
     console.log('  --web            Build web platform only');
     console.log('  --all            Build all platforms (default)');
     console.log('  --minify         Enable minification');
@@ -482,8 +488,8 @@ class InteractiveInterface {
     this.showMainMenu();
   }
   
-  showNwjsBuildMenu() {
-    this.currentMenu = this.nwjsBuildMenu;
+  showDesktopBuildMenu() {
+    this.currentMenu = this.desktopBuildMenu;
     this.currentSelection = 0;
     this.drawMenu();
   }
@@ -1266,8 +1272,14 @@ class InteractiveInterface {
           requires: "zip command to build www.zip"
         },
         {
-          name: "Windows / Desktop (NW.js)",
+          name: "Desktop (NW.js)",
           description: "Configurable NW.js desktop targets (build.js nwjsTargets)",
+          supported: testSystem.hasZip(),
+          requires: "zip command and target files in src/static/<target.dir>/"
+        },
+        {
+          name: "Desktop (Extra wrappers)",
+          description: "Configurable wrapper targets (build.js extraTargets), e.g. pywebview Linux",
           supported: testSystem.hasZip(),
           requires: "zip command and target files in src/static/<target.dir>/"
         },

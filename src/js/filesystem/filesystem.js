@@ -27,35 +27,42 @@ class FileSystemTools {
   constructor() {
     /** @type {string} The detected runtime platform identifier */
     this.platform = this.detectPlatform();
-    
-    if (this.platform === 'nwjs') {
+
+    if (this.platform === 'pywebview') {
       /** @type {Object} The platform-specific filesystem adapter */
+      this.fileSystem = new PyWebViewFileSystem();
+    } else if (this.platform === 'nwjs') {
       this.fileSystem = new NodeFileSystem();
     } else if (this.platform === 'cordova') {
       this.fileSystem = new CordovaFileSystem();
     } else {
       this.fileSystem = new FallbackFileSystem();
     }
-    
+
     console.log(`FileSystem: Using ${this.platform} implementation`);
   }
 
   /**
-   * Determines the current runtime platform by checking for NW.js, Cordova,
-   * or falling back to the browser environment.
-   * @returns {string} One of 'nwjs', 'cordova', or 'fallback'
+   * Determines the current runtime platform by checking for pywebview, NW.js,
+   * Cordova, or falling back to the browser environment.
+   * @returns {string} One of 'pywebview', 'nwjs', 'cordova', or 'fallback'
    */
   detectPlatform() {
+    // Check for pywebview bridge
+    if (typeof window !== 'undefined' && window.pywebview && window.pywebview.api) {
+      return 'pywebview';
+    }
+
     // Check for NW.js
     if (typeof nw !== 'undefined' && nw.process) {
       return 'nwjs';
     }
-    
+
     // Check for Cordova
     if (typeof cordova !== 'undefined' && cordova.file) {
       return 'cordova';
     }
-    
+
     return 'fallback';
   }
 
@@ -107,11 +114,11 @@ class FileSystemTools {
   // Additional utility methods
   /**
    * Returns the base directory path for the current platform.
-   * Only meaningful on NW.js; returns empty string on other platforms.
+   * Meaningful on NW.js and pywebview; returns empty string on other platforms.
    * @returns {string} The base path or an empty string
    */
   getBasePath() {
-    if (this.platform === 'nwjs' && this.fileSystem.getBasePath) {
+    if ((this.platform === 'nwjs' || this.platform === 'pywebview') && this.fileSystem.getBasePath) {
       return this.fileSystem.getBasePath();
     }
     return '';
@@ -122,11 +129,11 @@ class FileSystemTools {
    * @returns {boolean} True if the platform supports app exit
    */
   canExitApp() {
-    return this.platform === 'nwjs' || this.platform === 'cordova';
+    return this.platform === 'nwjs' || this.platform === 'cordova' || this.platform === 'pywebview';
   }
 
   /**
-   * Terminates the application. Only works on NW.js and Cordova platforms.
+   * Terminates the application on supported platforms.
    */
   exitApp() {
     if (this.platform === 'nwjs') {
@@ -136,6 +143,11 @@ class FileSystemTools {
     } else if (this.platform === 'cordova') {
       if (typeof navigator !== 'undefined' && navigator.app) {
         navigator.app.exitApp();
+      }
+    } else if (this.platform === 'pywebview') {
+      const api = window.pywebview && window.pywebview.api;
+      if (api && typeof api.exit_app === 'function') {
+        Promise.resolve(api.exit_app()).catch(console.error);
       }
     }
   }

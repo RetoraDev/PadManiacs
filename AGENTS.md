@@ -22,9 +22,10 @@
 
 ## Editing rule (MUST survive compaction)
 
-- Always use OpenCode's Read and Edit tools for file reading and editing. Do not use shell commands (cat, sed, python scripts, etc.) to read or modify files.
+- Always use OpenCode's Write, Read and Edit tools for file reading and editing. Do not use shell commands (cat, sed, python scripts, etc.) to read or modify files.
 
 ## Commit rule (MUST survive compaction)
 
 - Do not commit changes unless user asks.
 - Commits made entirely with help of AI are marked with an asterisk. For example: "Minor fixes *"
+- When committing, stage and include all current changes in the worktree, even if unrelated to the commit message/request, unless the user explicitly says otherwise.

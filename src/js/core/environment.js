@@ -1,9 +1,10 @@
 // Environment detection constants
-/** @type {Object} Environment type definitions (UNKNOWN, NWJS, CORDOVA, WEB) */
+/** @type {Object} Environment type definitions (UNKNOWN, NWJS, CORDOVA, PYWEBVIEW, WEB) */
 const ENVIRONMENT = {
   UNKNOWN: 'WEB',
   NWJS: 'NWJS',
   CORDOVA: 'CORDOVA',
+  PYWEBVIEW: 'PYWEBVIEW',
   WEB: 'WEB'
 };
 
@@ -15,8 +16,12 @@ const CURRENT_ENVIRONMENT = %;
 const CORDOVA_EXTERNAL_DIRECTORY = "PadManiacs/";
 /** @type {string} External directory path for NW.js */
 const NWJS_EXTERNAL_DIRECTORY = "data/";
+/** @type {string} External directory path for pywebview */
+const PYWEBVIEW_EXTERNAL_DIRECTORY = "data/";
 /** @type {string} Current external directory path */
-const EXTERNAL_DIRECTORY = CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA ? CORDOVA_EXTERNAL_DIRECTORY : NWJS_EXTERNAL_DIRECTORY;
+const EXTERNAL_DIRECTORY = CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA
+  ? CORDOVA_EXTERNAL_DIRECTORY
+  : (CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW ? PYWEBVIEW_EXTERNAL_DIRECTORY : NWJS_EXTERNAL_DIRECTORY);
 
 /** @type {string} Addons directory name */
 const ADDONS_DIRECTORY = "Addons";
