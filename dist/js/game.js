@@ -5,7 +5,7 @@
  * 
  * Source: https://github.com/RetoraDev/PadManiacs
  * Version: v1.3.0
- * Build: 11/24/2026, 12:41:05 AM
+ * Build: 11/30/2026, 4:33:09 AM
  * Platform: Web
  * Debug: false
  * Minified: false
@@ -10383,6 +10383,9 @@ class CarouselMenu extends Phaser.Sprite {
       gradient: true,
       itemHeight: 8,
       itemSpacing: 1,
+      menuName: null,
+      dispatchMenuIn: true,
+      dispatchMenuOut: true,
       ...config,
       margin: { top: 4, bottom: 4, left: 4, right: 4, ...(config.margin || {}) },
     };
@@ -10435,12 +10438,19 @@ class CarouselMenu extends Phaser.Sprite {
     this.lastPress = 0;
     /** @type {number} Timestamp of the last update tick */
     this.lastUpdate = 0;
+    /** @type {?string} Optional menu id for onMenuIn/onMenuOut dispatch */
+    this.menuName = this.config.menuName || null;
+    /** @type {boolean} Guards duplicate onMenuOut dispatch */
+    this._menuOutDispatched = false;
     
     this.setupInput();
     
     if (!this.config.silent) {
       window.mainCarousel = this;
       game.add.existing(this);
+    }
+    if (this.menuName && this.config.dispatchMenuIn && game.onMenuIn) {
+      game.onMenuIn.dispatch(this.menuName, this);
     }
   }
   
@@ -11249,6 +11259,10 @@ class CarouselMenu extends Phaser.Sprite {
    * Clears the menu state and destroys the sprite.
    */
   destroy() {
+    if (!this._menuOutDispatched && this.menuName && game.onMenuOut) {
+      this._menuOutDispatched = true;
+      try { game.onMenuOut.dispatch(this.menuName, this); } catch (e) {}
+    }
     this.disposed = true;
     this.clear();
     super.destroy();
@@ -14810,16 +14824,37 @@ class MenuBar extends Phaser.Graphics {
 
   /**
    * Replaces all top-level menu sections.
-   * @param {Array<object>} sections - Section definitions with label/items/condition.
+   * @param {Array<object>} sections - Section definitions with id/label/items/condition.
    */
   setSections(sections) {
-    this.sections = (sections || []).map(s => ({
-      label: s.label,
-      items: s.items || [],
-      condition: s.condition,
-      text: null, x: 0, width: 0
-    }));
+    this.sections = (sections || []).map(s => this._normalizeSection(s));
     this._layoutSections();
+  }
+
+  _normalizeSection(s = {}) {
+    return {
+      id: s.id != null ? String(s.id) : null,
+      label: s.label,
+      items: Array.isArray(s.items) ? s.items.map(it => this._normalizeItem(it)) : [],
+      condition: s.condition,
+      hidden: !!s.hidden,
+      text: null, x: 0, width: 0
+    };
+  }
+
+  _normalizeItem(it = {}) {
+    if (it.separator) return { separator: true, id: it.id != null ? String(it.id) : null, condition: it.condition, hidden: !!it.hidden };
+    const item = {
+      id: it.id != null ? String(it.id) : null,
+      label: it.label,
+      callback: it.callback,
+      submenu: Array.isArray(it.submenu) ? it.submenu.map(s => this._normalizeItem(s)) : it.submenu,
+      condition: it.condition,
+      enabledCondition: it.enabledCondition,
+      disabled: !!it.disabled,
+      hidden: !!it.hidden
+    };
+    return item;
   }
 
   /**
@@ -14835,10 +14870,10 @@ class MenuBar extends Phaser.Graphics {
   /**
    * Checks whether a section should be visible.
    * @param {object} section - Section object.
-   * @returns {boolean} True when section has no condition or condition returns truthy.
+   * @returns {boolean} True when section is not hidden and condition passes.
    */
   _isSectionVisible(section) {
-    return !section.condition || section.condition();
+    return !section.hidden && (!section.condition || section.condition());
   }
 
   /**
@@ -14979,14 +15014,14 @@ class MenuBar extends Phaser.Graphics {
   }
 
   /**
-   * Filters menu items by `condition`, skipping invalid/leading separators.
+   * Filters menu items by `condition`/`hidden`, skipping invalid/leading separators.
    * @param {Array<object>} items - Item definitions.
    * @returns {Array<object>} Visible items.
    */
   _getVisibleItems(items) {
     let previous, previousVisible;
     return (items || []).filter(it => {
-      const conditionMet = !it.condition || it.condition();
+      const conditionMet = !it.hidden && (!it.condition || it.condition());
       const validSeparator = it.separator ? previous && previousVisible && !previous.separator : true;
       
       previous = it;
@@ -15250,6 +15285,157 @@ class MenuBar extends Phaser.Graphics {
     }
 
     if (!p.isDown) this._pressedItem = null;
+  }
+
+  // ===== Mod API =====
+
+  getSectionById(id) {
+    const sid = String(id);
+    return this.sections.find(s => s && s.id === sid) || null;
+  }
+
+  getSectionIndexById(id) {
+    const sid = String(id);
+    return this.sections.findIndex(s => s && s.id === sid);
+  }
+
+  addSection(section, position = null) {
+    const sec = this._normalizeSection(section);
+    if (!sec.id) sec.id = `section_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const idx = this._resolveInsertIndex(this.sections, position, true);
+    this.sections.splice(idx, 0, sec);
+    this._layoutSections();
+    return sec;
+  }
+
+  removeSection(id) {
+    const i = this.getSectionIndexById(id);
+    if (i === -1) return false;
+    this.sections.splice(i, 1);
+    this.closeAllMenus();
+    this._layoutSections();
+    return true;
+  }
+
+  setSectionHidden(id, hidden = true) {
+    const s = this.getSectionById(id);
+    if (!s) return false;
+    s.hidden = !!hidden;
+    this.closeAllMenus();
+    this._layoutSections();
+    return true;
+  }
+
+  moveSection(id, position) {
+    const i = this.getSectionIndexById(id);
+    if (i === -1) return false;
+    const [sec] = this.sections.splice(i, 1);
+    const to = this._resolveInsertIndex(this.sections, position, true);
+    this.sections.splice(to, 0, sec);
+    this.closeAllMenus();
+    this._layoutSections();
+    return true;
+  }
+
+  findItem(id, items = null) {
+    const sid = String(id);
+    const list = items || this.sections;
+    for (let i = 0; i < list.length; i++) {
+      const node = list[i];
+      if (!node) continue;
+      if (node.id === sid) return { item: node, parent: null, index: i, items: list, section: items ? null : node };
+      const children = Array.isArray(node.items) ? node.items : (Array.isArray(node.submenu) ? node.submenu : null);
+      if (children) {
+        const found = this._findItemInList(sid, children, node);
+        if (found) { if (!items) found.section = node; return found; }
+      }
+    }
+    return null;
+  }
+
+  _findItemInList(sid, list, parent) {
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (!it) continue;
+      if (it.id === sid) return { item: it, parent, index: i, items: list };
+      if (Array.isArray(it.submenu)) {
+        const found = this._findItemInList(sid, it.submenu, it);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
+  addItem(sectionId, item, position = null) {
+    const sec = this.getSectionById(sectionId);
+    if (!sec) return null;
+    const norm = this._normalizeItem(item);
+    if (!norm.separator && !norm.id) norm.id = `item_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const idx = this._resolveInsertIndex(sec.items, position, false);
+    sec.items.splice(idx, 0, norm);
+    this.closeAllMenus();
+    this._layoutSections();
+    return norm;
+  }
+
+  addSubmenuItem(parentItemId, item, position = null) {
+    const found = this.findItem(parentItemId);
+    if (!found || !found.item || found.item.separator) return null;
+    if (!Array.isArray(found.item.submenu)) found.item.submenu = [];
+    const norm = this._normalizeItem(item);
+    if (!norm.separator && !norm.id) norm.id = `item_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const idx = this._resolveInsertIndex(found.item.submenu, position, false);
+    found.item.submenu.splice(idx, 0, norm);
+    this.closeAllMenus();
+    return norm;
+  }
+
+  removeItem(id) {
+    const found = this.findItem(id);
+    if (!found || !found.items) return false;
+    found.items.splice(found.index, 1);
+    this.closeAllMenus();
+    this._layoutSections();
+    return true;
+  }
+
+  setItemHidden(id, hidden = true) {
+    const found = this.findItem(id);
+    if (!found || !found.item) return false;
+    found.item.hidden = !!hidden;
+    this.closeAllMenus();
+    this._layoutSections();
+    return true;
+  }
+
+  moveItem(id, position) {
+    const found = this.findItem(id);
+    if (!found || !found.items) return false;
+    const [item] = found.items.splice(found.index, 1);
+    const to = this._resolveInsertIndex(found.items, position, false, id);
+    found.items.splice(Math.max(0, Math.min(to, found.items.length)), 0, item);
+    this.closeAllMenus();
+    this._layoutSections();
+    return true;
+  }
+
+  _resolveInsertIndex(list, position, isSection, movingId = null) {
+    if (position == null) return list.length;
+    if (typeof position === 'number') return Math.max(0, Math.min(position, list.length));
+    if (typeof position === 'string') {
+      if (position === 'start') return 0;
+      if (position === 'end') return list.length;
+    }
+    if (typeof position === 'object') {
+      const refId = String(position.before || position.after || '');
+      if (!refId) return list.length;
+      let idx = list.findIndex(x => x && String(x.id) === refId);
+      if (idx === -1) return list.length;
+      if (movingId && String(list[idx].id) === String(movingId)) idx = list.findIndex(x => x && String(x.id) === refId);
+      if (position.before) return idx;
+      if (position.after) return idx + 1;
+    }
+    return list.length;
   }
 
   /**
@@ -16055,26 +16241,7 @@ class NodeFileEntry {
   }
 
   getMimeType(filename) {
-    const ext = filename.split('.').pop().toLowerCase();
-    const mimeTypes = {
-      'png': 'image/png',
-      'jpg': 'image/jpeg',
-      'jpeg': 'image/jpeg',
-      'gif': 'image/gif',
-      'bmp': 'image/bmp',
-      'mp3': 'audio/mpeg',
-      'wav': 'audio/wav',
-      'ogg': 'audio/ogg',
-      'mp4': 'video/mp4',
-      'avi': 'video/x-msvideo',
-      'mov': 'video/quicktime',
-      'sm': 'text/plain',
-      'ssc': 'text/plain',
-      'json': 'application/json',
-      'txt': 'text/plain'
-    };
-    
-    return mimeTypes[ext] || 'application/octet-stream';
+    return FileTools.getMimeType(filename);
   }
 }
 
@@ -22974,6 +23141,32 @@ class FileTools {
 
     throw new Error(`Unsupported URL type: ${url}`);
   }
+  
+  // TODO: Documentation
+  getMimeType(filename) {
+    const ext = FileTools.getExtension(filename);
+    const mimeTypes = {
+      'png': 'image/png',
+      'jpg': 'image/jpeg',
+      'jpeg': 'image/jpeg',
+      'gif': 'image/gif',
+      'bmp': 'image/bmp',
+      'mp3': 'audio/mpeg',
+      'wav': 'audio/wav',
+      'ogg': 'audio/ogg',
+      'mp4': 'video/mp4',
+      'avi': 'video/x-msvideo',
+      'av1': 'video/x-msvideo',
+      'mpeg': 'video/x-msvideo',
+      'mov': 'video/quicktime',
+      'sm': 'text/plain',
+      'ssc': 'text/plain',
+      'json': 'application/json',
+      'txt': 'text/plain'
+    };
+    
+    return mimeTypes[ext] || 'application/octet-stream';
+  }
 }
 
 /**
@@ -26960,7 +27153,8 @@ class MainMenu {
     carousel.addItem(__("Settings||Ajustes"), () => this.showSettings());
     carousel.addItem(__("Extras||Extras"), () => this.showExtras());
     
-    game.onMenuIn.dispatch('home', carousel);
+    game.onMenuIn && game.onMenuIn.dispatch('home', carousel);
+    carousel.menuName = 'home';
     
     if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS) {
       carousel.addItem(__("Exit||Salir"), () => this.confirmExit());
@@ -26986,8 +27180,11 @@ class MainMenu {
       this.keepBackgroundMusic = true;
       game.state.start("Playlists");
     });
-    game.onMenuIn.dispatch('startGame', carousel);
-    carousel.addItem(__("< Back||< Volver"), () => this.showHomeMenu());
+    
+    carousel.addItem(__("< (Back|Volver)"), () => this.showHomeMenu());
+    game.onMenuIn && game.onMenuIn.dispatch('startGame', carousel);
+    carousel.menuName = 'startGame';
+    
     carousel.onCancel.add(() => this.showHomeMenu());
   }
 
@@ -27017,7 +27214,8 @@ class MainMenu {
       });
     }
     
-    game.onMenuIn.dispatch('extraSongs', carousel);
+    game.onMenuIn && game.onMenuIn.dispatch('extraSongs', carousel);
+    carousel.menuName = 'extraSongs';
     carousel.addItem(__("< Back||< Volver"), () => this.startGame());
     carousel.onCancel.add(() => this.startGame());
   }
@@ -27045,7 +27243,8 @@ class MainMenu {
     carousel.addItem(__("Community||Comunidad"), () => this.showCommunity());
     carousel.addItem(__("Credits||Créditos"), () => this.showCredits());
     
-    game.onMenuIn.dispatch('extras', carousel);
+    game.onMenuIn && game.onMenuIn.dispatch('extras', carousel);
+    carousel.menuName = 'extras';
     carousel.addItem(__("< Back||< Volver"), () => this.showHomeMenu());
     carousel.onCancel.add(() => this.showHomeMenu());
   }
@@ -27336,6 +27535,7 @@ class Addons {
       animate: true,
       crop: false
     });
+    game.onMenuIn && game.onMenuIn.dispatch('addons', this.carousel);
     
     /** @type {boolean} Whether a reload is required after addon changes. */
     this.needsReload = false;
@@ -27469,7 +27669,8 @@ class Addons {
       }
     ));
     
-    game.onMenuIn.dispatch('addonDetails', this.carousel);
+    game.onMenuIn && game.onMenuIn.dispatch('addonDetails', this.carousel);
+    this.carousel.menuName = 'addonDetails';
     
     this.carousel.addItem(__("< Back||< Volver"), () => this.loadAddons());
     this.carousel.onCancel.add(() => this.loadAddons());
@@ -29853,6 +30054,7 @@ class FileSelect {
       animate: true,
       disableCancel: !this.allowCancel
     });
+    game.onMenuIn && game.onMenuIn.dispatch('fileSelect', this.carousel);
     
     this.carousel.onCancel.add(() => {
       if (this.history.length > 0) {
@@ -30210,6 +30412,8 @@ class SongSelect {
       doubleClickConfirm: true,
       margin: { left: 2 }
     });
+    game.onMenuIn && game.onMenuIn.dispatch('songSelect', this.songCarousel);
+    this.songCarousel.menuName = 'songSelect';
 
     // Add songs to carousel
     if (this.songs.length === 0) {
@@ -30230,7 +30434,10 @@ class SongSelect {
       });
     }
     
-    game.onMenuIn.dispatch('songList', this.songCarousel);
+    if (this.songCarousel.menuName !== 'songList') {
+      game.onMenuIn && game.onMenuIn.dispatch('songList', this.songCarousel);
+      this.songCarousel.menuName = 'songList';
+    }
     
     // Move to the starting index
     this.songCarousel.selectedIndex = this.startingIndex;
@@ -30452,6 +30659,8 @@ class SongSelect {
       align: "center",
       animate: true
     });
+    game.onMenuIn && game.onMenuIn.dispatch('difficultySelect', this.difficultyCarousel);
+    this.difficultyCarousel.menuName = 'difficultySelect';
     
     this.difficultyCarousel.onSelect.add((index) => {
       song.lastDifficultySelectedIndex = index;
@@ -30460,8 +30669,6 @@ class SongSelect {
     if (song.lastDifficultySelectedIndex) {
       this.difficultyCarousel.selectIndex(song.lastDifficultySelectedIndex);
     }
-    
-    game.onMenuIn.dispatch('difficulty', this.difficultyCarousel);
     
     // Add difficulties
     song.difficulties.sort((a, b) => a.rating - b.rating).forEach((diff, index) => {
@@ -30502,6 +30709,8 @@ class SongSelect {
       align: "center",
       animate: true
     });
+    game.onMenuIn && game.onMenuIn.dispatch('gamemodeSelect', this.gamemodeCarousel);
+    this.gamemodeCarousel.menuName = 'gamemodeSelect';
     
     this.gamemodeCarousel.onSelect.add((index) => {
       window.lastGameModeSelectedIndex = index;
@@ -30510,8 +30719,6 @@ class SongSelect {
     if (window.lastGameModeSelectedIndex) {
       this.gamemodeCarousel.selectIndex(window.lastGameModeSelectedIndex);
     }
-    
-    game.onMenuIn.dispatch('gamemode', this.gamemodeCarousel);
     
     this.gamemodeCarousel.addItem(__("Single Player||Un Jugador"), () => this.startGame(song, difficultyIndex, true));
     this.gamemodeCarousel.addItem(__("Multiplayer||Multijugador"), () => this.showMultiplayerScreen(song, difficultyIndex));
@@ -31899,6 +32106,7 @@ class SongStats {
         margin: { left: 4, right: 4 },
         disableCancel: disableCancel
       });
+      game.onMenuIn && game.onMenuIn.dispatch('songStats', carousel);
       
       this.tabContent.addChild(carousel);
       
@@ -31963,6 +32171,7 @@ class SongStats {
       disableConfirm: true,
       disableCancel: true
     });
+    game.onMenuIn && game.onMenuIn.dispatch('songStatsDifficulty', diffCarousel);
     this.tabContent.addChild(diffCarousel);
     
     diffs.forEach((diff, index) => {
@@ -32541,6 +32750,7 @@ class CharacterSelect {
       align: "left",
       animate: true
     });
+      game.onMenuIn && game.onMenuIn.dispatch('characterSelect', this.characterCarousel);
 
     let index = 0;
     this.characterManager.getCharacterList().forEach(character => {
@@ -32594,6 +32804,7 @@ class CharacterSelect {
       activeAlpha: 1,
       inactiveAlpha: 0.5
     });
+      game.onMenuIn && game.onMenuIn.dispatch('characterAction', this.actionMenu);
 
     this.actionMenu.addItem(__("Select||Seleccionar"), () => this.confirmSelection());
     if (this.selectedCharacter?.unlockedSkills?.length) {
@@ -32628,6 +32839,7 @@ class CharacterSelect {
       align: "left",
       animate: true
     });
+      game.onMenuIn && game.onMenuIn.dispatch('characterSkills', this.skillsCarousel);
 
     let i = 0;
     let selectedIndex = 0;
@@ -32790,6 +33002,7 @@ class CharacterSelect {
       align: "left",
       animate: true
     });
+      game.onMenuIn && game.onMenuIn.dispatch('characterCustomization', this.customizationMenu);
 
     const slots = [
       { id: 'front_hair', label: __("Front hair||Pelo frontal") },
@@ -33199,6 +33412,7 @@ class CharacterSelect {
       align: "left",
       animate: true
     });
+        game.onMenuIn && game.onMenuIn.dispatch('characterItemList', this.itemListMenu);
   
     let selectedIndex = 0;
   
@@ -33393,6 +33607,7 @@ class CharacterSelect {
       align: "left",
       animate: true
     });
+      game.onMenuIn && game.onMenuIn.dispatch('characterLayerColor', this.layerColorMenu);
 
     const appearance = this.selectedCharacter?.appearance;
     const tints = appearance?.tints || {};
@@ -34309,12 +34524,12 @@ class AchievementsMenu {
       disableConfirm: true,
       disableCancel: true
     });
+    game.onMenuIn && game.onMenuIn.dispatch('achievements', this.carousel);
+    this.carousel.menuName = 'achievements';
     
     // Toggle button
     /** @type {Text} Header text showing the current achievements section. */
     this.toggleText = new Text(4, 3, __("Showing: Unlocked||Sección: Desbloqueados"));
-    
-    game.onMenuIn.dispatch('achievements', this.carousel);
     
     this.updateAchievementsList();
   }
@@ -37132,6 +37347,8 @@ class Results {
       bgcolor: 'brown',
       fgcolor: '#ffffff'
     });
+    game.onMenuIn && game.onMenuIn.dispatch('results', menu);
+    menu.menuName = 'results';
     
     menu.addItem(__("Next||Siguiente"), () => {
       game.state.start("SongSelect", true, false, null, window.selectStartingIndex + 1, true, "auto", this.gameData.playlistKey);
@@ -37145,8 +37362,6 @@ class Results {
     }
     menu.addItem(__("Retry||Reintentar"), () => game.state.start("Play", true, false, this.gameData.song, this.gameData.song.difficultyIndex, undefined, undefined, this.gameData.playlistKey));
     menu.addItem(__("Quit||Salir"), () => game.state.start("MainMenu"));
-    
-    game.onMenuIn.dispatch('results', menu);
   }
   
   /**
@@ -37434,6 +37649,8 @@ class ResultsMulti extends Results {
       fgcolor: '#ffffff',
       margin: { top: 0, bottom: 0, left: 0, right: 0 },
     });
+    game.onMenuIn && game.onMenuIn.dispatch('resultsMulti', menu);
+    menu.menuName = 'resultsMulti';
     
     menu.addItem(__("Next||Siguiente"), () => {
       game.state.start("SongSelect", true, false, null, window.selectStartingIndex + 1, true, "auto", this.gameResults.playlistKey);
@@ -37441,8 +37658,6 @@ class ResultsMulti extends Results {
     menu.addItem(__("Continue||Continuar"), () => game.state.start("SongSelect", true, false, null, window.selectStartingIndex, false, "auto", this.gameResults.playlistKey));
     menu.addItem(__("Retry||Reintentar"), () => game.state.start("PlayMulti", true, false, this.config, undefined, undefined, undefined, this.gameResults.playlistKey));
     menu.addItem(__("Quit||Salir"), () => game.state.start("MainMenu"));
-    
-    game.onMenuIn.dispatch('results_multi', menu);
   }
 }
 
@@ -39290,6 +39505,8 @@ class Editor {
       fgcolor: "#ffffff",
       animate: true
     });
+    game.onMenuIn && game.onMenuIn.dispatch('editorMain', this.mainCarousel);
+    this.mainCarousel.menuName = 'editorMain';
   
     this.mainCarousel.addItem("(File|Archivo)", () => this.showFileMenu());
     this.mainCarousel.addItem("(Edit|Editar)", () => this.showEditMenu());
@@ -39298,8 +39515,6 @@ class Editor {
     this.mainCarousel.addItem("< (Exit|Salir)", () => this.exitEditor());
   
     this.mainCarousel.onCancel.add(() => this.exitEditor());
-  
-    game.onMenuIn.dispatch("editorMain", this.mainCarousel);
   
     this.songInfoText = new Text(240 - 4, 4, this.getSongInfoText());
     this.songInfoText.anchor.x = 1;
@@ -39599,7 +39814,7 @@ class Editor {
     carousel.addItem("(New Song|Nueva Canción)", () => this.createNewSongAndReload());
     carousel.addItem("(Load Song|Cargar Canción)", () => this.loadSong());
   
-    game.onMenuIn.dispatch("editorFile", carousel);
+    game.onMenuIn && game.onMenuIn.dispatch("editorFile", carousel);
   
     carousel.addItem("< (Back|Volver)", () => this.showHomeScreen());
     carousel.onCancel.add(() => this.showHomeScreen());
@@ -39800,7 +40015,8 @@ class Editor {
     carousel.addItem("(Charts|Charts)", () => this.showChartsMenu());
     carousel.addItem("(Metadata|Metadatos)", () => this.showMetadataEdit());
   
-    game.onMenuIn.dispatch("editorEdit", carousel);
+    game.onMenuIn && game.onMenuIn.dispatch("editorEdit", carousel);
+    carousel.menuName = 'editorEdit';
   
     carousel.addItem("< (Back|Volver)", () => this.showHomeScreen());
     carousel.onCancel.add(() => this.showHomeScreen());
@@ -39823,7 +40039,8 @@ class Editor {
     carousel.addItem("(Export images & videos|Exportar imágenes y videos)", () => this.exportBackgroundsOnly());
     carousel.addItem("(Export videos only|Exportar solo videos)", () => this.exportVideosOnly());
   
-    game.onMenuIn.dispatch("editorProject", carousel);
+    game.onMenuIn && game.onMenuIn.dispatch("editorProject", carousel);
+    carousel.menuName = 'editorProject';
   
     carousel.addItem("< (Back|Volver)", () => this.showHomeScreen());
     carousel.onCancel.add(() => this.showHomeScreen());
@@ -39849,7 +40066,8 @@ class Editor {
   
     carousel.addItem("+ (Add Difficulty|Agregar Dificultad)", () => this.addNewDifficulty());
   
-    game.onMenuIn.dispatch("editorCharts", carousel);
+    game.onMenuIn && game.onMenuIn.dispatch("editorCharts", carousel);
+    carousel.menuName = 'editorCharts';
   
     carousel.addItem("< (Back|Volver)", () => this.showEditMenu());
     carousel.onCancel.add(() => this.showEditMenu());
@@ -39872,7 +40090,8 @@ class Editor {
     carousel.addItem("(Set Difficulty Rating|Establecer Nivel de Dificultad)", () => this.setDifficultyRating(difficultyIndex));
     carousel.addItem("(Delete Difficulty|Eliminar Dificultad)", () => this.deleteDifficulty(difficultyIndex));
   
-    game.onMenuIn.dispatch("editorChartOptions", carousel);
+    game.onMenuIn && game.onMenuIn.dispatch("editorChartOptions", carousel);
+    carousel.menuName = 'editorChartOptions';
   
     carousel.addItem("< (Back|Volver)", () => this.showChartsMenu());
     carousel.onCancel.add(() => this.showChartsMenu());
@@ -39915,7 +40134,8 @@ class Editor {
       carousel.addItem(__(`${diff.type} (${diff.rating}) - ${noteCount} (notes|notas)`), () => this.startPlaytest(index), { difficulty: diff, index: index });
     });
   
-    game.onMenuIn.dispatch("editorPlaytest", carousel);
+    game.onMenuIn && game.onMenuIn.dispatch("editorPlaytest", carousel);
+    carousel.menuName = 'editorPlaytest';
   
     carousel.addItem("< (Back|Volver)", () => this.showHomeScreen());
     carousel.onCancel.add(() => this.showHomeScreen());
@@ -41033,6 +41253,7 @@ class Editor {
       inactiveAlpha: 0.6,
       activeAlpha: 1
     });
+    game.onMenuIn && game.onMenuIn.dispatch('editorContext', contextMenu);
   
     if (this.selectedNotes.length === 0) {
       contextMenu.addItem("(Place Mine|Colocar Mina)", () => this.placeMine(this.cursorColumn, this.cursorBeat));
@@ -42277,6 +42498,7 @@ class Editor {
       fgcolor: "#ffffff",
       animate: true
     });
+    game.onMenuIn && game.onMenuIn.dispatch('editorSetDifficulty', carousel);
 
     types.forEach(type => {
       carousel.addItem(type, () => {
@@ -42310,6 +42532,7 @@ class Editor {
       fgcolor: "#ffffff",
       animate: true
     });
+    game.onMenuIn && game.onMenuIn.dispatch('editorSetRating', carousel);
 
     for (let i = 1; i <= 20; i++) {
       carousel.addItem(i.toString(), () => {
@@ -42574,6 +42797,7 @@ class Editor {
       fgcolor: "#ffffff",
       animate: true
     });
+    game.onMenuIn && game.onMenuIn.dispatch('editorEditBgChangeFiles', carousel);
   
     this.song.chart.backgrounds.forEach((bg, index) => {
       const fileName = bg.file ? bg.file.split("/").pop() : "(No file|Sin archivo)";
@@ -42797,6 +43021,7 @@ class Editor {
       itemSpacing: 1,
       margin: { top: 2, bottom: 2, left: 2, right: 2 }
     });
+    game.onMenuIn && game.onMenuIn.dispatch('editorMarkers', menu);
     overlay.add(menu);
 
     items.forEach(it => menu.addItem(it.label, null, { beat: it.beat }));

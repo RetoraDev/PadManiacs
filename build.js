@@ -12,7 +12,7 @@ class BuildSystem {
       libDir: './lib',
       flags: {
         debug: false,
-        platform: 'all', // 'web', 'cordova', 'nwjs', 'nwjs:<id>', 'all', 'none'
+        platform: 'all', // 'web', 'cordova', 'nwjs', 'nwjs:<id>', 'extra:<id>', 'all', 'none'
         minify: false,
         zipalign: false,
         noPack: false,
@@ -24,8 +24,13 @@ class BuildSystem {
     // Desktop NW.js release targets (folders inside src/static/).
     // Add entries here to support additional NW.js desktop releases.
     this.nwjsTargets = [
-      { id: 'win-x64', dir: 'nw', name: 'Windows x64 (NW.js)', packageSuffix: 'nwjs-win-x64' },
-      { id: 'win-ia32', dir: 'nw_ia32', name: 'Windows IA32 (NW.js)', packageSuffix: 'nwjs-win-ia32' }
+      { id: 'win-x64', dir: 'nw', name: 'NW.js for Windows 10', packageSuffix: 'nwjs-win-x64' },
+      { id: 'win-x86', dir: 'nw_ia32', name: 'NW.js for Windows 7', packageSuffix: 'nwjs-win-x86' },
+    ];
+
+    // Extra desktop/wrapper targets (folders inside src/static/) that use www/ layout.
+    this.extraTargets = [
+      { id: 'pywebview-linux', dir: 'pywebview-wrapper', name: 'Linux (pywebview wrapper)', packageSuffix: 'linux-pywebview', platform: 'pywebview' },
     ];
     
     // File order for concatenation
@@ -83,6 +88,7 @@ class BuildSystem {
       'js/filesystem/filesystem.js',
       'js/filesystem/node-filesystem.js',
       'js/filesystem/cordova-filesystem.js',
+      'js/filesystem/pywebview-filesystem.js',
       'js/filesystem/fallback-filesystem.js',
       
       // Game main
@@ -233,9 +239,17 @@ class BuildSystem {
   getNwjsTargets() {
     return this.nwjsTargets || [];
   }
-
+  
   getNwjsTarget(id) {
     return this.getNwjsTargets().find(t => t.id === id) || null;
+  }
+
+  getExtraTargets() {
+    return this.extraTargets || [];
+  }
+
+  getExtraTarget(id) {
+    return this.getExtraTargets().find(t => t.id === id) || null;
   }
 
   parseNwjsPlatform(platform) {
@@ -247,17 +261,33 @@ class BuildSystem {
     return null;
   }
 
+  parseExtraPlatform(platform) {
+    if (platform === 'extra') return { all: true, target: null };
+    if (typeof platform === 'string' && platform.startsWith('extra:')) {
+      const id = platform.slice('extra:'.length);
+      return { all: false, target: this.getExtraTarget(id), id };
+    }
+    return null;
+  }
+
   getPlatformDisplayName(platform) {
     const nw = this.parseNwjsPlatform(platform);
     if (nw) {
-      if (nw.all) return 'NW.js (All Desktop Targets)';
+      if (nw.all) return 'Desktop (All NW.js Targets)';
       return nw.target ? nw.target.name : `NW.js (${nw.id || 'unknown'})`;
+    }
+    const extra = this.parseExtraPlatform(platform);
+    if (extra) {
+      if (extra.all) return 'Desktop (All Extra Targets)';
+      return extra.target ? extra.target.name : `Extra (${extra.id || 'unknown'})`;
     }
     const platformMap = {
       'none': 'Development',
       'web': 'Web',
       'cordova': 'Android (Cordova)',
-      'nwjs': 'NW.js (All Desktop Targets)',
+      'pywebview': 'Linux (pywebview wrapper)',
+      'nwjs': 'Desktop (All NW.js Targets)',
+      'extra': 'Desktop (All Extra Targets)',
       'all': 'All Platforms'
     };
     return platformMap[platform] || platform;
@@ -279,6 +309,8 @@ class BuildSystem {
       if (arg === '--zipalign') this.config.flags.zipalign = true;
       if (arg === '--nwjs') this.config.flags.platform = 'nwjs';
       if (arg.startsWith('--nwjs:')) this.config.flags.platform = arg.slice(2); // nwjs:<id>
+      if (arg === '--extra') this.config.flags.platform = 'extra';
+      if (arg.startsWith('--extra:')) this.config.flags.platform = arg.slice(2); // extra:<id>
       if (arg === '--web') this.config.flags.platform = 'web';
       if (arg === '--all') this.config.flags.platform = 'all';
       if (arg === '--minify') this.config.flags.minify = true;
@@ -324,10 +356,14 @@ class BuildSystem {
       const envMap = {
         'none': 'ENVIRONMENT.UNKNOWN',
         'web': 'ENVIRONMENT.WEB',
-        'cordova': 'ENVIRONMENT.CORDOVA', 
-        'nwjs': 'ENVIRONMENT.NWJS'
+        'cordova': 'ENVIRONMENT.CORDOVA',
+        'nwjs': 'ENVIRONMENT.NWJS',
+        'pywebview': 'ENVIRONMENT.PYWEBVIEW'
       };
-      const resolvedPlatform = this.parseNwjsPlatform(platform) ? 'nwjs' : platform;
+      let resolvedPlatform = platform;
+      if (this.parseNwjsPlatform(platform)) resolvedPlatform = 'nwjs';
+      const extra = this.parseExtraPlatform(platform);
+      if (extra) resolvedPlatform = (extra.target && extra.target.platform) ? extra.target.platform : 'pywebview';
       const currentEnv = envMap[resolvedPlatform] || 'ENVIRONMENT.WEB';
       content = content.replace(
         'const CURRENT_ENVIRONMENT = %;',
@@ -908,11 +944,11 @@ class BuildSystem {
   }
 
   async buildNWJSTarget(target) {
-    this.log(`Building NW.js target: ${target.name} (${target.id})...`, 'info');
+    this.log(`Building desktop target: ${target.name} (${target.id})...`, 'info');
 
     const nwStatic = path.join(this.config.srcDir, 'static', target.dir);
     if (!fs.existsSync(nwStatic)) {
-      this.log(`NW.js static files not found for ${target.id} at: ${nwStatic}`, 'warning');
+      this.log(`Desktop static files not found for ${target.id} at: ${nwStatic}`, 'warning');
       return;
     }
 
@@ -927,9 +963,9 @@ class BuildSystem {
         const packageContent = fs.readFileSync(packageJsonPath, 'utf8');
         const updatedContent = packageContent.replace(/"version"\s*:\s*"[^"]*"/, `"version": "${this.packageInfo.version}"`);
         fs.writeFileSync(packageJsonPath, updatedContent);
-        this.log(`Set NW.js package.json version for ${target.id}: ${this.packageInfo.version}`, 'success');
+        this.log(`Set package.json version for ${target.id}: ${this.packageInfo.version}`, 'success');
       } catch (error) {
-        this.log(`Failed to set NW.js package.json version for ${target.id}`, 'warning');
+        this.log(`Failed to set package.json version for ${target.id}`, 'warning');
         console.error(error);
       }
     }
@@ -944,19 +980,70 @@ class BuildSystem {
     if (this.config.flags.noPack) {
       const explodedDir = path.join(this.config.distDir, 'nw', target.id);
       this.copyDir(tempNwDir, explodedDir);
-      this.log(`Skipping NW.js packaging for ${target.id} (--no-pack); staged to dist/nw/${target.id}/`, 'info');
+      this.log(`Skipping desktop packaging for ${target.id} (--no-pack); staged to dist/nw/${target.id}/`, 'info');
     } else {
       const nwZipName = `padmaniacs-v${this.packageInfo.version}-${target.packageSuffix || target.id}.zip`;
       const nwZipPath = path.join('../../', nwZipName);
       if (this.createZipArchive(tempNwDir, nwZipPath)) {
-        this.log(`NW.js target build complete: ${target.name}`, 'success');
+        this.log(`Desktop target build complete: ${target.name}`, 'success');
       } else {
-        this.log(`NW.js target build failed for ${target.id} - zip command unavailable`, 'warning');
+        this.log(`Desktop target build failed for ${target.id} - zip command unavailable`, 'warning');
       }
     }
 
     fs.rmSync(path.join(this.config.distDir, 'temp', 'nw', target.id), { recursive: true, force: true });
     try { fs.rmdirSync(path.join(this.config.distDir, 'temp', 'nw')); } catch (e) {}
+    try { fs.rmdirSync(path.join(this.config.distDir, 'temp')); } catch (e) {}
+  }
+
+  async buildExtra(targetId = null) {
+    const targets = targetId ? [this.getExtraTarget(targetId)].filter(Boolean) : this.getExtraTargets();
+    if (!targets.length) {
+      this.log(`No extra targets configured${targetId ? ` for id "${targetId}"` : ''}`, 'warning');
+      return;
+    }
+    for (const target of targets) {
+      await this.buildExtraTarget(target);
+    }
+  }
+
+  async buildExtraTarget(target) {
+    this.log(`Building extra target: ${target.name} (${target.id})...`, 'info');
+
+    const staticDir = path.join(this.config.srcDir, 'static', target.dir);
+    if (!fs.existsSync(staticDir)) {
+      this.log(`Extra static files not found for ${target.id} at: ${staticDir}`, 'warning');
+      return;
+    }
+
+    const tempDir = path.join(this.config.distDir, 'temp', 'extra', target.id);
+    this.ensureDir(tempDir);
+    this.copyDir(staticDir, tempDir, [".placeholder"]);
+
+    const jsDest = path.join(tempDir, 'www/js');
+    this.ensureDir(jsDest);
+    const platform = target.platform || 'pywebview';
+    const gameJS = await this.concatenateFiles(platform);
+    fs.writeFileSync(path.join(jsDest, 'game.js'), gameJS);
+
+    this.copyDir(this.config.distDir, path.join(tempDir, 'www'), ['www.zip', 'padmaniacs-*.zip', '*.apk', '*.apk.idsig', 'temp', 'cordova', 'js', 'nw', 'extra']);
+
+    if (this.config.flags.noPack) {
+      const explodedDir = path.join(this.config.distDir, 'extra', target.id);
+      this.copyDir(tempDir, explodedDir);
+      this.log(`Skipping extra packaging for ${target.id} (--no-pack); staged to dist/extra/${target.id}/`, 'info');
+    } else {
+      const zipName = `padmaniacs-v${this.packageInfo.version}-${target.packageSuffix || target.id}.zip`;
+      const zipPath = path.join('../../', zipName);
+      if (this.createZipArchive(tempDir, zipPath)) {
+        this.log(`Extra target build complete: ${target.name}`, 'success');
+      } else {
+        this.log(`Extra target build failed for ${target.id} - zip command unavailable`, 'warning');
+      }
+    }
+
+    fs.rmSync(path.join(this.config.distDir, 'temp', 'extra', target.id), { recursive: true, force: true });
+    try { fs.rmdirSync(path.join(this.config.distDir, 'temp', 'extra')); } catch (e) {}
     try { fs.rmdirSync(path.join(this.config.distDir, 'temp')); } catch (e) {}
   }
   
@@ -1049,11 +1136,13 @@ class BuildSystem {
   async buildForPlatform() {
     const platform = this.config.flags.platform;
     const nw = this.parseNwjsPlatform(platform);
+    const extra = this.parseExtraPlatform(platform);
 
     if (platform === 'all') {
       await this.buildBaseFiles('web');
       await this.buildAndroid();
       await this.buildNWJS();
+      await this.buildExtra();
       await this.buildWeb();
       return;
     }
@@ -1070,6 +1159,17 @@ class BuildSystem {
       await this.buildBaseFiles('nwjs');
       await this.buildNWJS(nw.all ? null : nw.target.id);
       await this.finalizeWebDist('nwjs');
+      return;
+    }
+    if (extra) {
+      if (!extra.all && !extra.target) {
+        this.log(`Unknown extra target: ${extra.id}`, 'error');
+        process.exit(1);
+      }
+      const basePlatform = (!extra.all && extra.target && extra.target.platform) ? extra.target.platform : 'pywebview';
+      await this.buildBaseFiles(basePlatform);
+      await this.buildExtra(extra.all ? null : extra.target.id);
+      await this.finalizeWebDist(basePlatform);
       return;
     }
     if (platform === 'cordova') {

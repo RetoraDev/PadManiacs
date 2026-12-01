@@ -87,7 +87,7 @@ const addFocusTrackingText = () => {
 window.openExternalUrl = url => {
   // Ensure URL is properly encoded
   const encodedUrl = encodeURI(url);
-  
+
   switch (CURRENT_ENVIRONMENT) {
     case ENVIRONMENT.CORDOVA:
       navigator.app.loadUrl(encodedUrl, { openExternal: true });
@@ -95,13 +95,26 @@ window.openExternalUrl = url => {
     case ENVIRONMENT.NWJS:
       nw.Shell.openExternal(encodedUrl);
       break;
-    case ENVIRONMENT.WEB:
-    default:
+    case ENVIRONMENT.PYWEBVIEW: {
+      const api = window.pywebview && window.pywebview.api;
+      if (api && typeof api.open_external === 'function') {
+        Promise.resolve(api.open_external(encodedUrl)).catch(console.error);
+        break;
+      }
       const a = document.createElement('a');
       a.href = encodedUrl;
       a.target = '_blank';
       a.click();
       break;
+    }
+    case ENVIRONMENT.WEB:
+    default: {
+      const a = document.createElement('a');
+      a.href = encodedUrl;
+      a.target = '_blank';
+      a.click();
+      break;
+    }
   }
 };
 

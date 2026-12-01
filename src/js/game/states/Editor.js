@@ -3070,7 +3070,7 @@ class Editor {
       notifications.show(__("Nothing to export||Nada para exportar"), 2000, "error");
       return false;
     }
-    if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS) {
+    if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW) {
       const fileSystem = new FileSystemTools();
       const outputDir = await this.getEditorOutputDir(fileSystem);
       const subdir = await this.getUniqueExportSubdir(fileSystem, outputDir, baseName);
@@ -3357,7 +3357,7 @@ class Editor {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-    } else if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS) {
+    } else if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW) {
       await this.saveFileToFilesystem(blob, filename);
     }
   }
@@ -3842,7 +3842,7 @@ class Editor {
     const chart = this.song && (this.song.chart || this.song);
     let data = (typeof PadManiacsJSON !== "undefined") ? PadManiacsJSON.createEmpty() : { version: 1, markers: [] };
     try {
-      if ((CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS) && chart && chart.externalPath) {
+      if ((CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW) && chart && chart.externalPath) {
         const fs = new FileSystemTools();
         const dir = await fs.getDirectory(chart.externalPath);
         data = await PadManiacsJSON.loadFromDirectory(fs, dir);
@@ -3861,7 +3861,7 @@ class Editor {
 
   async savePadManiacsData() {
     if (!this.padManiacsData) return;
-    if (CURRENT_ENVIRONMENT !== ENVIRONMENT.CORDOVA && CURRENT_ENVIRONMENT !== ENVIRONMENT.NWJS) return;
+    if (CURRENT_ENVIRONMENT !== ENVIRONMENT.CORDOVA && CURRENT_ENVIRONMENT !== ENVIRONMENT.NWJS && CURRENT_ENVIRONMENT !== ENVIRONMENT.PYWEBVIEW) return;
     const chart = this.song && (this.song.chart || this.song);
     const dirPath = chart && chart.externalPath;
     if (!dirPath) return;
