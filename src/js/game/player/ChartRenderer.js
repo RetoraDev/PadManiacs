@@ -89,7 +89,8 @@ class ChartRenderer {
     this.speedMod = this.options.speedMod || "X-MOD";
     
     // Note color option (default to NOTE)
-    this.noteColorOption = this.options.noteColorOption || "NOTE";
+    this.noteColorOption = options.noteColorOption || options.noteColor || "NOTE";
+    this.options.noteColorOption = this.noteColorOption;
 
     // Define color constants for spritesheet frames
     const COLORS = {

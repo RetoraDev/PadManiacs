@@ -53,7 +53,7 @@ class Player {
       speedMod: settings.speedMod || Account.settings.speedMod,
       scrollDirection: settings.scrollDirection || Account.settings.scrollDirection,
       noteSpeedMultiplier: settings.noteSpeedMult || Account.settings.noteSpeedMult,
-      noteColor: settings.noteColorOption || Account.settings.noteColorOption || "NOTE",
+      noteColorOption: settings.noteColorOption || Account.settings.noteColorOption || "NOTE",
       displayPosition: playerSide,
       parent: settings.parent || null,
       player: this
