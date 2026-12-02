@@ -65,8 +65,9 @@ class SMFile {
       sampleLength: 10
     };
     if (isExternal) out.files = src.files;
-    if (src.baseUrl) {
-      out.baseUrl = src.baseUrl.endsWith('/') ? src.baseUrl : src.baseUrl + '/';
+    const hasBaseUrl = source.baseUrl != null;
+    if (hasBaseUrl) {
+      out.baseUrl = src.baseUrl ? (src.baseUrl.endsWith('/') ? src.baseUrl : src.baseUrl + '/') : '';
       out.fileUrls = {};
     }
 
@@ -277,7 +278,8 @@ class SMFile {
   static resolveFileUrl(filename, baseUrl) {
     if (!filename) return '';
     if (filename.startsWith('http://') || filename.startsWith('https://') || filename.startsWith('//') || filename.startsWith('file://') || filename.startsWith('blob:') || filename.startsWith('data:')) return filename;
-    if (baseUrl && !filename.startsWith('/')) return (baseUrl.endsWith('/') ? baseUrl : baseUrl + '/') + filename;
+    if (baseUrl != null && baseUrl !== '' && !filename.startsWith('/')) return (baseUrl.endsWith('/') ? baseUrl : baseUrl + '/') + filename;
+    if (baseUrl === '' && !filename.startsWith('/')) return filename;
     return filename;
   }
 
