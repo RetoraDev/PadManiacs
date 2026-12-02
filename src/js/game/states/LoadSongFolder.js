@@ -22,8 +22,7 @@ class LoadSongFolder {
     /** @type {ProgressText} Bilingual progress text shown while a folder is selected */
     this.progressText = new ProgressText(__("Select Song Folder...||Seleccionar carpeta..."));
     
-    /** @type {ExternalSMParser} Parser used to read the selected chart files */
-    this.parser = new ExternalSMParser();
+
     this.showFileInput();
   }
 
@@ -83,9 +82,9 @@ class LoadSongFolder {
       }
 
       const smFileName = chartFileNames[0];
-      const content = await this.parser.readFileContent(fileMap[smFileName]);
+      const content = await FileTools.readTextFile(fileMap[smFileName]);
 
-      const chart = await this.parser.parseSM(fileMap, content);
+      const chart = await SMFile.parse(content, { files: fileMap });
       
       if (chart.error) {
         this.showError(__("Error in SM file||Error en el archivo SM"));
@@ -160,7 +159,7 @@ class LoadSongFolder {
     // Parse SM file
     const smContent = await smFile.async("text");
     const basePath = smFilename.split("/").slice(0, -1).join("/");
-    const chart = await new LocalSMParser().parseSM(smContent, basePath);
+    const chart = await SMFile.parse(smContent, { baseUrl: basePath });
   
     if (chart.error) {
       this.showError(__("Error in SM file||Error en el archivo SM"));

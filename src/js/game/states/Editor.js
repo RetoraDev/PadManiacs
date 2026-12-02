@@ -2581,7 +2581,7 @@ class Editor {
       const smFileName = chartFileNames[0];
       const content = await FileTools.readTextFile(fileMap[smFileName.toLowerCase()]);
 
-      const chart = await new ExternalSMParser().parseSM(fileMap, content);
+      const chart = await SMFile.parse(content, { files: fileMap });
       chart.folderName = `Single_External_${smFileName}`;
       chart.loaded = true;
       
@@ -2788,7 +2788,7 @@ class Editor {
     // Parse SM file
     const smContent = await smFile.async("text");
     const basePath = smFilename.split("/").slice(0, -1).join("/");
-    const chart = await new LocalSMParser().parseSM(smContent, basePath);
+    const chart = await SMFile.parse(smContent, { baseUrl: basePath });
 
     this.song = { chart, difficultyIndex: 0 };
     this.files = {
@@ -2898,7 +2898,7 @@ class Editor {
    */
   async importSMFile(file) {
     const content = await FileTools.readTextFile(file);
-    const chart = await new LocalSMParser().parseSM(content);
+    const chart = await SMFile.parse(content, { baseUrl: "" });
 
     this.stopPlayback();
     this.abortPreview();
