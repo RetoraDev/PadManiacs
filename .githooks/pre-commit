@@ -1,17 +1,18 @@
 #!/bin/sh
 cd "$(git rev-parse --show-toplevel)" || exit 0
 
-# Protect configured NW.js desktop target dirs from accidental deletion in commits/checkouts.
-# Default includes nw; nw_ia32 is included if present.
-NW_DIRS="src/static/nw src/static/nw_ia32"
+# Protect configured desktop target dirs from accidental deletion in commits/checkouts.
+# These dirs may contain large/untracked runtime files (NW.js binaries, wrapper runtimes, etc).
+# build.js is the source of truth for target dirs; keep this list in sync.
+TARGET_DIRS="src/static/nw src/static/nw_ia32 src/static/pywebview-wrapper src/static/node-firefox"
 BACKUP=".nw-backup"
 
-for NW_DIR in $NW_DIRS; do
-  [ -d "$NW_DIR" ] || continue
+for TARGET_DIR in $TARGET_DIRS; do
+  [ -d "$TARGET_DIR" ] || continue
   mkdir -p "$BACKUP"
 
   # Sync every file currently on disk into the backup (add or update only)
-  find "$NW_DIR" -type f 2>/dev/null | while IFS= read -r f; do
+  find "$TARGET_DIR" -type f 2>/dev/null | while IFS= read -r f; do
       rel="${f#src/static/}"
       tgt="$BACKUP/$rel"
       if [ ! -f "$tgt" ] || [ "$f" -nt "$tgt" ]; then

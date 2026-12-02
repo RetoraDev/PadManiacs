@@ -4,16 +4,19 @@
 
 cd "$(git rev-parse --show-toplevel)" || exit 0
 
-NW_DIRS="src/static/nw src/static/nw_ia32"
+# build.js is the source of truth for desktop target dirs; keep in sync.
+TARGET_DIRS="src/static/nw src/static/nw_ia32 src/static/pywebview-wrapper src/static/node-firefox"
 BACKUP=".nw-backup"
+OLD_REF="$1"
+NEW_REF="$2"
 
 mkdir -p "$BACKUP"
 
 restore_deleted() {
-  NW_DIR="$1"
+  TARGET_DIR="$1"
   [ -n "$OLD_REF" ] && [ -n "$NEW_REF" ] && [ "$OLD_REF" != "$NEW_REF" ] || return 0
-  old_files=$(git ls-tree -r --name-only "$OLD_REF" -- "$NW_DIR" 2>/dev/null)
-  new_files=$(git ls-tree -r --name-only "$NEW_REF" -- "$NW_DIR" 2>/dev/null)
+  old_files=$(git ls-tree -r --name-only "$OLD_REF" -- "$TARGET_DIR" 2>/dev/null)
+  new_files=$(git ls-tree -r --name-only "$NEW_REF" -- "$TARGET_DIR" 2>/dev/null)
 
   echo "$old_files" | while IFS= read -r path; do
       [ -z "$path" ] && continue
@@ -32,19 +35,17 @@ restore_deleted() {
   done
 }
 
-OLD_REF="$1"
-NEW_REF="$2"
-for NW_DIR in $NW_DIRS; do
-  restore_deleted "$NW_DIR"
+for TARGET_DIR in $TARGET_DIRS; do
+  restore_deleted "$TARGET_DIR"
 done
 
 # ---- ASYNC BACKUP: keep $BACKUP in sync, non-blocking ----
 (
     cd "$(git rev-parse --show-toplevel)" 2>/dev/null || exit 0
     mkdir -p "$BACKUP"
-    for NW_DIR in $NW_DIRS; do
-      [ -d "$NW_DIR" ] || continue
-      find "$NW_DIR" -type f 2>/dev/null | while IFS= read -r f; do
+    for TARGET_DIR in $TARGET_DIRS; do
+      [ -d "$TARGET_DIR" ] || continue
+      find "$TARGET_DIR" -type f 2>/dev/null | while IFS= read -r f; do
           rel="${f#src/static/}"
           tgt="$BACKUP/$rel"
           if [ ! -f "$tgt" ] || [ "$f" -nt "$tgt" ]; then

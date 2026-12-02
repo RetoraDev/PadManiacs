@@ -29,3 +29,8 @@
 - Do not commit changes unless user asks.
 - Commits made entirely with help of AI are marked with an asterisk. For example: "Minor fixes *"
 - When committing, stage and include all current changes in the worktree, even if unrelated to the commit message/request, unless the user explicitly says otherwise.
+
+## KISS & DRY rule (MUST survive compaction)
+
+- KISS: Keep It Simple. Prefer the simplest solution that meets the requirement.
+- DRY: Don't Repeat Yourself. Reuse/abstract shared logic instead of duplicating it, when it keeps code clear.
