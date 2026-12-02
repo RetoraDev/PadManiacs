@@ -47,8 +47,7 @@ class LoadExternalSongs {
 
     /** @type {Array<Object>} Parsed external song charts collected so far */
     this.songs = [];
-    /** @type {ExternalSMParser} Parser used to read external chart files */
-    this.parser = new ExternalSMParser();
+
     /** @type {number} Running index used to keep load order stable */
     this.currentIndex = 0;
     /** @type {number} Count of songs loaded successfully */
@@ -224,7 +223,7 @@ class LoadExternalSongs {
           // Try to parse the chart file
           const content = await this.fileSystem.readFileContent(chartFiles[smFileName]);
           try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(content, { type: 'external_dir', fileName: smFileName }); } catch (e) {}
-          const chart = await this.parser.parseSM(chartFiles, content);
+          const chart = await SMFile.parse(content, { files: chartFiles });
           try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(chart, { type: 'external_dir_parsed', fileName: smFileName }); } catch (e) {}
           
           if (chart && chart.difficulties && chart.difficulties.length > 0) {
@@ -424,7 +423,7 @@ class LoadExternalSongs {
       try {
         const content = await this.fileSystem.readFileContent(files[smFileName]);
         try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(content, { type: 'external_dir_map', fileName: smFileName }); } catch (e) {}
-        const chart = this.parser.parseSM(files, content);
+        const chart = await SMFile.parse(content, { files });
         try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(chart, { type: 'external_dir_map_parsed', fileName: smFileName }); } catch (e) {}
         
         if (chart && chart.difficulties && chart.difficulties.length > 0) {

@@ -9,8 +9,8 @@
  * Applies in-memory replacements so Play uses the decoded MP4 blob URLs
  * Patches .SM chart text so Decode & Replace updates the chart on disk
  * @description
- * AviTools works on the parsed song data structures produced by LocalSMParser
- * and ExternalSMParser. It never touches the filesystem itself; persistence is
+ * AviTools works on parsed song data structures produced by SMFile.parse.
+ * It never touches the filesystem itself; persistence is
  * handled by the DecodeAvi state through FileSystemTools.
  * @example
  * if (AviTools.songHasAvi(song)) {

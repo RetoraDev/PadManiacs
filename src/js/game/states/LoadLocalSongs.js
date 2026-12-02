@@ -21,8 +21,7 @@ class LoadLocalSongs {
     this.progressText = new ProgressText(__("Loading Songs...||Cargando canciones..."));
     /** @type {Array<Object>} Collection of parsed local song charts */
     this.songs = [];
-    /** @type {LocalSMParser} Parser used to read bundled .sm chart files */
-    this.parser = new LocalSMParser();
+
     this.loadSongs();
     /** @type {LoadingDots} Animated loading indicator dots */
     this.loadingDots = new LoadingDots();
@@ -69,13 +68,13 @@ class LoadLocalSongs {
     try {
       // Try to load .sm file with same name as folder
       let smUrl = baseUrl + folderName + '.sm';
-      let smContent = await this.parser.loadTextFile(smUrl);
+      let smContent = await FileTools.loadTextFile(smUrl);
       
       // If that fails, look for any .sm file in the folder
       if (!smContent) {
         const alternativeNames = ['song.sm', 'chart.sm', 'steps.sm'];
         for (const name of alternativeNames) {
-          smContent = await this.parser.loadTextFile(baseUrl + name);
+          smContent = await FileTools.loadTextFile(baseUrl + name);
           if (smContent) break;
         }
       }
@@ -86,7 +85,7 @@ class LoadLocalSongs {
 
       // Parse the SM file
       try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(smContent, { type: 'local', baseUrl }); } catch (e) {}
-      const chart = await this.parser.parseSM(smContent, baseUrl);
+      const chart = await SMFile.parse(smContent, { baseUrl });
       try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(chart, { type: 'local_parsed', baseUrl }); } catch (e) {}
       chart.folderName = folderName;
       chart.isLocal = true;
