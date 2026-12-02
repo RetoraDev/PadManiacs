@@ -1,10 +1,11 @@
 // Environment detection constants
-/** @type {Object} Environment type definitions (UNKNOWN, NWJS, CORDOVA, PYWEBVIEW, WEB) */
+/** @type {Object} Environment type definitions (UNKNOWN, NWJS, CORDOVA, PYWEBVIEW, NODE_FIREFOX, WEB) */
 const ENVIRONMENT = {
   UNKNOWN: 'WEB',
   NWJS: 'NWJS',
   CORDOVA: 'CORDOVA',
   PYWEBVIEW: 'PYWEBVIEW',
+  NODE_FIREFOX: 'NODE_FIREFOX',
   WEB: 'WEB'
 };
 
@@ -18,10 +19,14 @@ const CORDOVA_EXTERNAL_DIRECTORY = "PadManiacs/";
 const NWJS_EXTERNAL_DIRECTORY = "data/";
 /** @type {string} External directory path for pywebview */
 const PYWEBVIEW_EXTERNAL_DIRECTORY = "data/";
+/** @type {string} External directory path for node-firefox localhost wrapper */
+const NODE_FIREFOX_EXTERNAL_DIRECTORY = "data/";
 /** @type {string} Current external directory path */
 const EXTERNAL_DIRECTORY = CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA
   ? CORDOVA_EXTERNAL_DIRECTORY
-  : (CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW ? PYWEBVIEW_EXTERNAL_DIRECTORY : NWJS_EXTERNAL_DIRECTORY);
+  : (CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW
+    ? PYWEBVIEW_EXTERNAL_DIRECTORY
+    : (CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX ? NODE_FIREFOX_EXTERNAL_DIRECTORY : NWJS_EXTERNAL_DIRECTORY));
 
 /** @type {string} Addons directory name */
 const ADDONS_DIRECTORY = "Addons";

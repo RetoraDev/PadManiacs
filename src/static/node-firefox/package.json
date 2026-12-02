@@ -1,0 +1,10 @@
+{
+  "name": "padmaniacs-node-firefox-wrapper",
+  "private": true,
+  "version": "1.0.0",
+  "description": "PadManiacs localhost wrapper using Node.js and Firefox",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

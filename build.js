@@ -31,6 +31,7 @@ class BuildSystem {
     // Extra desktop/wrapper targets (folders inside src/static/) that use www/ layout.
     this.extraTargets = [
       { id: 'pywebview-linux', dir: 'pywebview-wrapper', name: 'Linux (pywebview wrapper)', packageSuffix: 'linux-pywebview', platform: 'pywebview' },
+      { id: 'node-firefox', dir: 'node-firefox', name: 'Linux (Node+Firefox localhost)', packageSuffix: 'linux-node-firefox', platform: 'node-firefox' },
     ];
     
     // File order for concatenation
@@ -89,6 +90,7 @@ class BuildSystem {
       'js/filesystem/node-filesystem.js',
       'js/filesystem/cordova-filesystem.js',
       'js/filesystem/pywebview-filesystem.js',
+      'js/filesystem/node-firefox-filesystem.js',
       'js/filesystem/fallback-filesystem.js',
       
       // Game main
@@ -358,7 +360,8 @@ class BuildSystem {
         'web': 'ENVIRONMENT.WEB',
         'cordova': 'ENVIRONMENT.CORDOVA',
         'nwjs': 'ENVIRONMENT.NWJS',
-        'pywebview': 'ENVIRONMENT.PYWEBVIEW'
+        'pywebview': 'ENVIRONMENT.PYWEBVIEW',
+        'node-firefox': 'ENVIRONMENT.NODE_FIREFOX'
       };
       let resolvedPlatform = platform;
       if (this.parseNwjsPlatform(platform)) resolvedPlatform = 'nwjs';

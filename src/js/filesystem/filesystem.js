@@ -28,8 +28,10 @@ class FileSystemTools {
     /** @type {string} The detected runtime platform identifier */
     this.platform = this.detectPlatform();
 
-    if (this.platform === 'pywebview') {
+    if (this.platform === 'node-firefox') {
       /** @type {Object} The platform-specific filesystem adapter */
+      this.fileSystem = new NodeFirefoxFileSystem();
+    } else if (this.platform === 'pywebview') {
       this.fileSystem = new PyWebViewFileSystem();
     } else if (this.platform === 'nwjs') {
       this.fileSystem = new NodeFileSystem();
@@ -43,11 +45,21 @@ class FileSystemTools {
   }
 
   /**
-   * Determines the current runtime platform by checking for pywebview, NW.js,
-   * Cordova, or falling back to the browser environment.
-   * @returns {string} One of 'pywebview', 'nwjs', 'cordova', or 'fallback'
+   * Determines the current runtime platform by checking for Node+Firefox bridge,
+   * pywebview, NW.js, Cordova, or falling back to the browser environment.
+   * @returns {string} One of 'node-firefox', 'pywebview', 'nwjs', 'cordova', or 'fallback'
    */
   detectPlatform() {
+    // Check for Node+Firefox localhost bridge
+    if (typeof window !== 'undefined' && (window.__PM_NODE_FIREFOX__ || window.__PM_NODE_FIREFOX_API__)) {
+      return 'node-firefox';
+    }
+    if (typeof location !== 'undefined' && /^https?:$/i.test(location.protocol) &&
+        (location.hostname === '127.0.0.1' || location.hostname === 'localhost') &&
+        typeof CURRENT_ENVIRONMENT !== 'undefined' && CURRENT_ENVIRONMENT === ENVIRONMENT.NODE_FIREFOX) {
+      return 'node-firefox';
+    }
+
     // Check for pywebview bridge
     if (typeof window !== 'undefined' && window.pywebview && window.pywebview.api) {
       return 'pywebview';
@@ -118,7 +130,7 @@ class FileSystemTools {
    * @returns {string} The base path or an empty string
    */
   getBasePath() {
-    if ((this.platform === 'nwjs' || this.platform === 'pywebview') && this.fileSystem.getBasePath) {
+    if ((this.platform === 'nwjs' || this.platform === 'pywebview' || this.platform === 'node-firefox') && this.fileSystem.getBasePath) {
       return this.fileSystem.getBasePath();
     }
     return '';
@@ -129,7 +141,7 @@ class FileSystemTools {
    * @returns {boolean} True if the platform supports app exit
    */
   canExitApp() {
-    return this.platform === 'nwjs' || this.platform === 'cordova' || this.platform === 'pywebview';
+    return this.platform === 'nwjs' || this.platform === 'cordova' || this.platform === 'pywebview' || this.platform === 'node-firefox';
   }
 
   /**
@@ -149,6 +161,11 @@ class FileSystemTools {
       if (api && typeof api.exit_app === 'function') {
         Promise.resolve(api.exit_app()).catch(console.error);
       }
+    } else if (this.platform === 'node-firefox') {
+      const base = (typeof window !== 'undefined' && window.__PM_NODE_FIREFOX_API__)
+        ? window.__PM_NODE_FIREFOX_API__
+        : (location.origin + '/__pm__');
+      fetch(base.replace(/\/$/, '') + '/exit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(console.error);
     }
   }
 }

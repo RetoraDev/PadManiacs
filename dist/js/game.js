@@ -5,7 +5,7 @@
  * 
  * Source: https://github.com/RetoraDev/PadManiacs
  * Version: v1.3.0
- * Build: 12/1/2026, 10:23:57 AM
+ * Build: 12/2/2026, 3:16:19 AM
  * Platform: Web
  * Debug: false
  * Minified: false
@@ -864,12 +864,13 @@ const VIDEO_EXTENSIONS =  ["mp4", "avi", "av1", "mkv", "3gp", "mov", "webm", "mp
 const SUPPORTED_GAME_MODES = ["dance-single"];
 
 // Environment detection constants
-/** @type {Object} Environment type definitions (UNKNOWN, NWJS, CORDOVA, PYWEBVIEW, WEB) */
+/** @type {Object} Environment type definitions (UNKNOWN, NWJS, CORDOVA, PYWEBVIEW, NODE_FIREFOX, WEB) */
 const ENVIRONMENT = {
   UNKNOWN: 'WEB',
   NWJS: 'NWJS',
   CORDOVA: 'CORDOVA',
   PYWEBVIEW: 'PYWEBVIEW',
+  NODE_FIREFOX: 'NODE_FIREFOX',
   WEB: 'WEB'
 };
 
@@ -883,10 +884,14 @@ const CORDOVA_EXTERNAL_DIRECTORY = "PadManiacs/";
 const NWJS_EXTERNAL_DIRECTORY = "data/";
 /** @type {string} External directory path for pywebview */
 const PYWEBVIEW_EXTERNAL_DIRECTORY = "data/";
+/** @type {string} External directory path for node-firefox localhost wrapper */
+const NODE_FIREFOX_EXTERNAL_DIRECTORY = "data/";
 /** @type {string} Current external directory path */
 const EXTERNAL_DIRECTORY = CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA
   ? CORDOVA_EXTERNAL_DIRECTORY
-  : (CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW ? PYWEBVIEW_EXTERNAL_DIRECTORY : NWJS_EXTERNAL_DIRECTORY);
+  : (CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW
+    ? PYWEBVIEW_EXTERNAL_DIRECTORY
+    : (CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX ? NODE_FIREFOX_EXTERNAL_DIRECTORY : NWJS_EXTERNAL_DIRECTORY));
 
 /** @type {string} Addons directory name */
 const ADDONS_DIRECTORY = "Addons";
@@ -15771,8 +15776,10 @@ class FileSystemTools {
     /** @type {string} The detected runtime platform identifier */
     this.platform = this.detectPlatform();
 
-    if (this.platform === 'pywebview') {
+    if (this.platform === 'node-firefox') {
       /** @type {Object} The platform-specific filesystem adapter */
+      this.fileSystem = new NodeFirefoxFileSystem();
+    } else if (this.platform === 'pywebview') {
       this.fileSystem = new PyWebViewFileSystem();
     } else if (this.platform === 'nwjs') {
       this.fileSystem = new NodeFileSystem();
@@ -15786,11 +15793,21 @@ class FileSystemTools {
   }
 
   /**
-   * Determines the current runtime platform by checking for pywebview, NW.js,
-   * Cordova, or falling back to the browser environment.
-   * @returns {string} One of 'pywebview', 'nwjs', 'cordova', or 'fallback'
+   * Determines the current runtime platform by checking for Node+Firefox bridge,
+   * pywebview, NW.js, Cordova, or falling back to the browser environment.
+   * @returns {string} One of 'node-firefox', 'pywebview', 'nwjs', 'cordova', or 'fallback'
    */
   detectPlatform() {
+    // Check for Node+Firefox localhost bridge
+    if (typeof window !== 'undefined' && (window.__PM_NODE_FIREFOX__ || window.__PM_NODE_FIREFOX_API__)) {
+      return 'node-firefox';
+    }
+    if (typeof location !== 'undefined' && /^https?:$/i.test(location.protocol) &&
+        (location.hostname === '127.0.0.1' || location.hostname === 'localhost') &&
+        typeof CURRENT_ENVIRONMENT !== 'undefined' && CURRENT_ENVIRONMENT === ENVIRONMENT.NODE_FIREFOX) {
+      return 'node-firefox';
+    }
+
     // Check for pywebview bridge
     if (typeof window !== 'undefined' && window.pywebview && window.pywebview.api) {
       return 'pywebview';
@@ -15861,7 +15878,7 @@ class FileSystemTools {
    * @returns {string} The base path or an empty string
    */
   getBasePath() {
-    if ((this.platform === 'nwjs' || this.platform === 'pywebview') && this.fileSystem.getBasePath) {
+    if ((this.platform === 'nwjs' || this.platform === 'pywebview' || this.platform === 'node-firefox') && this.fileSystem.getBasePath) {
       return this.fileSystem.getBasePath();
     }
     return '';
@@ -15872,7 +15889,7 @@ class FileSystemTools {
    * @returns {boolean} True if the platform supports app exit
    */
   canExitApp() {
-    return this.platform === 'nwjs' || this.platform === 'cordova' || this.platform === 'pywebview';
+    return this.platform === 'nwjs' || this.platform === 'cordova' || this.platform === 'pywebview' || this.platform === 'node-firefox';
   }
 
   /**
@@ -15892,6 +15909,11 @@ class FileSystemTools {
       if (api && typeof api.exit_app === 'function') {
         Promise.resolve(api.exit_app()).catch(console.error);
       }
+    } else if (this.platform === 'node-firefox') {
+      const base = (typeof window !== 'undefined' && window.__PM_NODE_FIREFOX_API__)
+        ? window.__PM_NODE_FIREFOX_API__
+        : (location.origin + '/__pm__');
+      fetch(base.replace(/\/$/, '') + '/exit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(console.error);
     }
   }
 }
@@ -17215,6 +17237,302 @@ class PyWebViewFileSystem {
 }
 
 /**
+ * @class NodeFirefoxDirectoryEntry
+ * @category File System Classes
+ * @summary Cordova-like DirectoryEntry for Node+Firefox localhost wrapper
+ * @constructor
+ * @param {string} name - Directory name
+ * @param {string} fullPath - Path relative to wrapper data directory
+ * @param {NodeFirefoxFileSystem} fileSystem - Owning filesystem adapter
+ */
+class NodeFirefoxDirectoryEntry {
+  constructor(name, fullPath, fileSystem) {
+    this.isFile = false;
+    this.isDirectory = true;
+    this.name = name;
+    this.fullPath = NodeFirefoxFileSystem.normalizePath(fullPath, true);
+    this.filesystem = fileSystem;
+    this.nativeURL = this.fullPath;
+  }
+
+  createReader() {
+    const fs = this.filesystem;
+    const dirPath = this.fullPath;
+    return {
+      readEntries: async (successCallback, errorCallback) => {
+        try {
+          const items = await fs._call('fs/readdir', { path: dirPath });
+          const entries = (items || []).map(stats => {
+            const entryPath = NodeFirefoxFileSystem.normalizePath(stats.path, !!stats.isDirectory);
+            const entryName = stats.name || FileTools.getFilename(entryPath);
+            return stats.isDirectory
+              ? new NodeFirefoxDirectoryEntry(entryName, entryPath, fs)
+              : new NodeFirefoxFileEntry(entryName, entryPath, fs);
+          });
+          successCallback(entries);
+        } catch (error) { errorCallback(error); }
+      }
+    };
+  }
+
+  getDirectory(path, options, successCallback, errorCallback) {
+    const fs = this.filesystem;
+    const targetPath = NodeFirefoxFileSystem.join(this.fullPath, path, true);
+    (async () => {
+      try {
+        const exists = await fs._call('fs/exists', { path: targetPath });
+        if (!exists) {
+          if (options && options.create) await fs._call('fs/mkdir', { path: targetPath, parents: true });
+          else throw new Error(`Directory not found: ${targetPath}`);
+        }
+        const stats = await fs._call('fs/stat', { path: targetPath });
+        if (!stats.isDirectory) throw new Error(`Path is not a directory: ${targetPath}`);
+        successCallback(new NodeFirefoxDirectoryEntry(FileTools.getFilename(targetPath) || targetPath, targetPath, fs));
+      } catch (error) { errorCallback(error); }
+    })();
+  }
+
+  getFile(path, options, successCallback, errorCallback) {
+    const fs = this.filesystem;
+    const targetPath = NodeFirefoxFileSystem.join(this.fullPath, path, false);
+    (async () => {
+      try {
+        const exists = await fs._call('fs/exists', { path: targetPath });
+        if (!exists) {
+          if (options && options.create) {
+            const parent = NodeFirefoxFileSystem.parentPath(targetPath);
+            if (parent) await fs._call('fs/mkdir', { path: parent, parents: true });
+            await fs._call('fs/write_text', { path: targetPath, content: '' });
+          } else throw new Error(`File not found: ${targetPath}`);
+        }
+        const stats = await fs._call('fs/stat', { path: targetPath });
+        if (!stats.isFile) throw new Error(`Path is not a file: ${targetPath}`);
+        successCallback(new NodeFirefoxFileEntry(FileTools.getFilename(targetPath), targetPath, fs));
+      } catch (error) { errorCallback(error); }
+    })();
+  }
+
+  removeRecursively(successCallback, errorCallback) {
+    (async () => {
+      try {
+        await this.filesystem._call('fs/remove', { path: this.fullPath, recursive: true });
+        successCallback();
+      } catch (error) { errorCallback(error); }
+    })();
+  }
+}
+
+/**
+ * @class NodeFirefoxFileEntry
+ * @category File System Classes
+ * @summary Cordova-like FileEntry for Node+Firefox localhost wrapper
+ * @constructor
+ * @param {string} name - File name
+ * @param {string} fullPath - Path relative to wrapper data directory
+ * @param {NodeFirefoxFileSystem} fileSystem - Owning filesystem adapter
+ */
+class NodeFirefoxFileEntry {
+  constructor(name, fullPath, fileSystem) {
+    this.isFile = true;
+    this.isDirectory = false;
+    this.name = name;
+    this.fullPath = NodeFirefoxFileSystem.normalizePath(fullPath, false);
+    this.filesystem = fileSystem;
+    this.nativeURL = this.fullPath;
+  }
+
+  createWriter(successCallback, errorCallback) {
+    try {
+      const writer = {
+        onwrite: null,
+        onerror: null,
+        write: async (data, onDone, onError) => {
+          try {
+            await NodeFirefoxFileSystem.writeData(this.filesystem, this.fullPath, data);
+            if (onDone) onDone();
+            if (typeof writer.onwrite === 'function') writer.onwrite();
+          } catch (error) {
+            if (onError) onError(error);
+            else if (typeof writer.onerror === 'function') writer.onerror(error);
+            else if (errorCallback) errorCallback(error);
+          }
+        }
+      };
+      successCallback(writer);
+    } catch (error) { errorCallback(error); }
+  }
+
+  file(successCallback, errorCallback) {
+    (async () => {
+      try {
+        const stats = await this.filesystem._call('fs/stat', { path: this.fullPath });
+        successCallback({
+          name: this.name,
+          size: Number(stats.size || 0),
+          type: FileTools.getMimeType(this.name),
+          lastModified: stats.modified ? new Date(stats.modified) : new Date(),
+          localURL: this.nativeURL,
+          _path: this.fullPath,
+          _nodeFirefox: true
+        });
+      } catch (error) { errorCallback(error); }
+    })();
+  }
+}
+
+/**
+ * @class NodeFirefoxFileSystem
+ * @category File System Classes
+ * @summary File system adapter over localhost bridge for Node+Firefox wrapper
+ * @features
+ * Promise-based API matching CordovaFileSystem/NodeFileSystem
+ * HTTP bridge calls to local Node server
+ * Sandboxed to server data/ directory
+ */
+class NodeFirefoxFileSystem {
+  constructor() {
+    this.basePath = 'data/';
+    this.apiBase = NodeFirefoxFileSystem.getApiBase();
+  }
+
+  static getApiBase() {
+    if (typeof window !== 'undefined' && window.__PM_NODE_FIREFOX_API__) return String(window.__PM_NODE_FIREFOX_API__);
+    if (typeof location !== 'undefined' && /^https?:/i.test(location.origin)) return location.origin + '/__pm__';
+    return 'http://127.0.0.1:4173/__pm__';
+  }
+
+  async _call(endpoint, payload = {}) {
+    const url = this.apiBase.replace(/\/$/, '') + '/' + String(endpoint).replace(/^\//, '');
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    let json = null;
+    try { json = await res.json(); } catch (e) {}
+    if (!res.ok || !json || json.ok !== true) {
+      throw new Error((json && json.error) ? json.error : `Bridge call failed: ${endpoint} (${res.status})`);
+    }
+    return json.result;
+  }
+
+  static normalizePath(path, isDirectory = false) {
+    let p = String(path == null ? '' : path).replace(/\\/g, '/');
+    p = p.replace(/^\/+/, '').replace(/\/+/g, '/');
+    if (p === '.' || p === './') p = '';
+    if (isDirectory) { if (p && !p.endsWith('/')) p += '/'; }
+    else if (p.length > 1 && p.endsWith('/')) p = p.slice(0, -1);
+    return p;
+  }
+
+  static join(base, child, childIsDirectory = false) {
+    const b = NodeFirefoxFileSystem.normalizePath(base, true);
+    let c = String(child == null ? '' : child).replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+/g, '/');
+    return NodeFirefoxFileSystem.normalizePath((b + c).replace(/\/+/g, '/'), childIsDirectory);
+  }
+
+  static parentPath(path) {
+    const p = NodeFirefoxFileSystem.normalizePath(path, false);
+    const idx = p.lastIndexOf('/');
+    return idx === -1 ? '' : p.slice(0, idx + 1);
+  }
+
+  static arrayBufferToBase64(buffer) {
+    const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    return btoa(binary);
+  }
+
+  static async blobToBase64(blob) {
+    if (typeof blob.arrayBuffer === 'function') return NodeFirefoxFileSystem.arrayBufferToBase64(await blob.arrayBuffer());
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => { try { resolve(FileTools.extractBase64(reader.result)); } catch (e) { reject(e); } };
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  static async writeData(fs, filePath, data) {
+    const path = NodeFirefoxFileSystem.normalizePath(filePath, false);
+    if (data == null) return await fs._call('fs/write_text', { path, content: '' });
+    const isBlobLike = (typeof Blob !== 'undefined' && data instanceof Blob) || (data && typeof data === 'object' && Object.prototype.toString.call(data) === '[object Blob]');
+    if (isBlobLike) return await fs._call('fs/write_binary', { path, dataBase64: await NodeFirefoxFileSystem.blobToBase64(data) });
+    if (data instanceof ArrayBuffer) return await fs._call('fs/write_binary', { path, dataBase64: NodeFirefoxFileSystem.arrayBufferToBase64(data) });
+    if (ArrayBuffer.isView && ArrayBuffer.isView(data)) {
+      const ab = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+      return await fs._call('fs/write_binary', { path, dataBase64: NodeFirefoxFileSystem.arrayBufferToBase64(ab) });
+    }
+    if (typeof data === 'string') {
+      if (data.startsWith('data:')) return await fs._call('fs/write_binary', { path, dataBase64: FileTools.extractBase64(data) });
+      return await fs._call('fs/write_text', { path, content: data });
+    }
+    if (typeof data === 'object') return await fs._call('fs/write_text', { path, content: JSON.stringify(data) });
+    return await fs._call('fs/write_text', { path, content: String(data) });
+  }
+
+  getBasePath() { return this.basePath; }
+
+  async getDirectory(path) {
+    const dirPath = NodeFirefoxFileSystem.normalizePath(path, true);
+    const exists = await this._call('fs/exists', { path: dirPath });
+    if (!exists) await this._call('fs/mkdir', { path: dirPath, parents: true });
+    const stats = await this._call('fs/stat', { path: dirPath });
+    if (!stats.isDirectory) throw new Error(`Path is not a directory: ${dirPath}`);
+    return new NodeFirefoxDirectoryEntry(FileTools.getFilename(dirPath) || dirPath || '.', dirPath, this);
+  }
+
+  listDirectories(dirEntry) { return new Promise((resolve, reject) => dirEntry.createReader().readEntries(entries => resolve(entries.filter(e => e.isDirectory)), reject)); }
+  async listAllDirectories(startDir) { const dirs = [], queue = [startDir]; while (queue.length) { const dir = queue.shift(); try { const sub = await this.listDirectories(dir); dirs.push(...sub); queue.push(...sub); } catch (e) { console.warn('[NodeFirefoxFileSystem] listAllDirectories', dir.name, e); } } return dirs; }
+  listFiles(dirEntry) { return new Promise((resolve, reject) => dirEntry.createReader().readEntries(entries => resolve(entries.filter(e => e.isFile)), reject)); }
+  getFile(fileEntry) { return new Promise((resolve, reject) => fileEntry.file(resolve, reject)); }
+
+  async readFileContent(file) {
+    if (file && file._path) return await this._call('fs/read_text', { path: file._path, encoding: 'utf-8' });
+    return await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsText(file); });
+  }
+
+  async readFileAsArrayBuffer(file) {
+    if (file && file._path) {
+      const b64 = await this._call('fs/read_binary', { path: file._path });
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes.buffer;
+    }
+    return await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsArrayBuffer(file); });
+  }
+
+  saveFile(dirEntry, fileData, fileName) {
+    return new Promise((resolve, reject) => {
+      dirEntry.getFile(fileName, { create: true, exclusive: false }, async (fileEntry) => {
+        try { if (fileData !== undefined && fileData !== null) await this.writeFile(fileEntry, fileData); resolve(fileEntry); }
+        catch (err) { reject(err); }
+      }, reject);
+    });
+  }
+
+  createEmptyFile(dirEntry, fileName) { return new Promise((resolve, reject) => dirEntry.getFile(fileName, { create: true, exclusive: false }, resolve, reject)); }
+
+  async writeFile(fileEntry, dataObj, isAppend) {
+    if (isAppend) {
+      try {
+        const existing = await this._call('fs/read_text', { path: fileEntry.fullPath, encoding: 'utf-8' });
+        const next = (typeof existing === 'string' ? existing : '') + (dataObj == null ? '' : String(dataObj));
+        await NodeFirefoxFileSystem.writeData(this, fileEntry.fullPath, next);
+        return;
+      } catch (e) {}
+    }
+    await NodeFirefoxFileSystem.writeData(this, fileEntry.fullPath, dataObj);
+  }
+
+  async deleteFile(fileEntry) { await this._call('fs/remove', { path: fileEntry.fullPath, recursive: false }); return true; }
+  createDirectory(rootDirEntry, dirName) { return new Promise((resolve, reject) => rootDirEntry.getDirectory(dirName, { create: true }, resolve, reject)); }
+}
+
+/**
  * @class FallbackFileSystem
  * @category File System Classes
  * @summary Stub for web environments without file access
@@ -17304,16 +17622,21 @@ window.canvasFocused = true;
  */
 const saveAccount = () => localStorage.setItem("Account", JSON.stringify(Account));
 
+const WEBGL_FALLBACK_FLAG = 'pm_webgl_fallback_notice';
+
 /**
  * Initializes and starts the Phaser game
  */
 const bootGame = () => {
-  if (game) game.destroy();
-  /** @type {Phaser.Game} Main Phaser game instance */
-  game = new Phaser.Game({
+  if (game) {
+    try { game.destroy(); } catch (e) {}
+  }
+
+  const requestedRenderer = Account.settings.renderer;
+  const createGame = renderer => new Phaser.Game({
     width: 240,
     height: 140,
-    renderer: Account.settings.renderer,
+    renderer,
     scaleMode: Phaser.ScaleManager.SHOW_ALL,
     crisp: Account.settings.pixelated,
     antialias: false,
@@ -17345,6 +17668,26 @@ const bootGame = () => {
     },
     ...(window.GameConfig || {})
   });
+
+  try {
+    /** @type {Phaser.Game} Main Phaser game instance */
+    game = createGame(requestedRenderer);
+  } catch (error) {
+    console.error('[bootGame] Failed to initialize game renderer', error);
+    const usingWebGL = requestedRenderer === Phaser.WEBGL || requestedRenderer === 2;
+    if (usingWebGL) {
+      try {
+        Account.settings.renderer = Phaser.CANVAS;
+        saveAccount();
+        localStorage.setItem(WEBGL_FALLBACK_FLAG, '1');
+      } catch (e) {
+        console.error('[bootGame] Failed to persist WebGL fallback', e);
+      }
+      window.location.reload();
+      return;
+    }
+    throw error;
+  }
 };
 
 window.onload = bootGame;
@@ -17392,6 +17735,17 @@ window.openExternalUrl = url => {
       a.href = encodedUrl;
       a.target = '_blank';
       a.click();
+      break;
+    }
+    case ENVIRONMENT.NODE_FIREFOX: {
+      const base = (typeof window !== 'undefined' && window.__PM_NODE_FIREFOX_API__)
+        ? window.__PM_NODE_FIREFOX_API__
+        : ((typeof location !== 'undefined' && location.origin ? location.origin : 'http://127.0.0.1:4173') + '/__pm__');
+      fetch(base.replace(/\/$/, '') + '/open_external', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: encodedUrl })
+      }).catch(console.error);
       break;
     }
     case ENVIRONMENT.WEB:
@@ -17916,7 +18270,7 @@ class ScreenRecorder {
    * @param {Blob} blob - Data blob to save
    */
   async saveFile(filename, blob) {
-    if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW) {
+    if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT === ENVIRONMENT.NODE_FIREFOX) {
       const fileSystem = new FileSystemTools();
       
       // Make sure SCREENSHOTS_DIRECTORY is defined, or use a default
@@ -20282,7 +20636,7 @@ class AviTools {
       song &&
       song.isExternal &&
       song.externalPath &&
-      (CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW)
+      (CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT === ENVIRONMENT.NODE_FIREFOX)
     );
   }
 }
@@ -23601,7 +23955,7 @@ class FileTools {
     }
 
     // Si es un path de archivo local (Cordova/NWJS)
-    if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW) {
+    if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT === ENVIRONMENT.NODE_FIREFOX) {
       // NW.js fallback: try reading as a filesystem path
       if (typeof require !== 'undefined') {
         try {
@@ -25087,9 +25441,25 @@ class Boot {
       this.load.spritesheet(`ui_window_${key}`, `ui/window_${key}.png`, 8, 8);
       this.keys.push(`ui_window_${key}`);
     });
-    
+
     // Check if game crashed last time
     this.checkForCrashRecovery();
+
+    this.showWebGLFallbackNotice();
+  }
+
+  /**
+   * Shows a one-time notification when boot had to fall back from WebGL to Canvas.
+   */
+  showWebGLFallbackNotice() {
+    const flag = typeof WEBGL_FALLBACK_FLAG !== 'undefined' ? WEBGL_FALLBACK_FLAG : 'pm_webgl_fallback_notice';
+    if (localStorage.getItem(flag) !== '1') return;
+    localStorage.removeItem(flag);
+    game.time.events.add(300, () => {
+      if (window.notifications && typeof window.notifications.show === 'function') {
+        window.notifications.show(__("WebGL was not compatible. Switched to Canvas.||WebGL no era compatible. Se cambió a Canvas."), 5000, 'warning');
+      }
+    });
   }
   /**
    * Checks a local storage flag to detect whether the game crashed on the previous
@@ -26095,7 +26465,7 @@ class LoadPlatform {
    * @returns {Promise<void>} Resolves once the folders have been created
    */
   async createFolderStructure() {
-    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW) {
+    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
       try {
         this.fileSystemTools = new FileSystemTools();
         const fileSystem = this.fileSystemTools;
@@ -26392,7 +26762,7 @@ class LoadExternalSongs {
 
     this.fileSystem = new FileSystemTools();
     
-    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW) {
+    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
       this.targetDirectory = EXTERNAL_DIRECTORY + SONGS_DIRECTORY;
       this.loadSongsFromStorage();
     } else {
@@ -27638,7 +28008,7 @@ class MainMenu {
     game.onMenuIn && game.onMenuIn.dispatch('home', carousel);
     carousel.menuName = 'home';
     
-    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW) {
+    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
       carousel.addItem(__("Exit||Salir"), () => this.confirmExit());
       carousel.onCancel.add(() => this.confirmExit());
     }
@@ -27682,13 +28052,13 @@ class MainMenu {
       crop: false
     });
     
-    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW) {
+    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
       carousel.addItem(__("User Songs||Canciones de Usuario"), () => this.loadExternalSongs());
       if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA) carousel.addItem(__("Filesystem||Sistema de Archivos"), () => this.startFileSelect());
     }
     carousel.addItem(__("Load Single Song||Cargar Canción Individual"), () => this.loadSingleSong());
     
-    if (window.externalSongs && (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW)) {
+    if (window.externalSongs && (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX)) {
       carousel.addItem(__("Reload User Songs||Recargar Canciones de Usuario"), () => {
         backgroundMusic.refreshCache();
         window.externalSongs = undefined;
@@ -27714,7 +28084,7 @@ class MainMenu {
       crop: false
     });
     
-    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || window.DEBUG) {
+    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || window.DEBUG) {
       carousel.addItem(__("Addon Manager||Gestor de Addons"), () => this.showAddonManager());
     }
     carousel.addItem(__("Jukebox||Jukebox"), () => this.startJukebox());
@@ -27883,7 +28253,7 @@ class MainMenu {
    * Starts the Jukebox, optionally prompting to load external songs first.
    */
   startJukebox() {
-    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW) {
+    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
       if (!window.externalSongs) {
         this.confirmDialog(
           __("Load extra songs from external storage?||¿Cargar canciones extras desde almacenamiento externo?"),
@@ -28869,7 +29239,7 @@ class Settings {
       URL.revokeObjectURL(url);
       notifications.show(__("Backup exported successfully!||¡Respaldo exportado exitosamente!"), 2000, "success");
       this.showSettings();
-    } else if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW) {
+    } else if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT === ENVIRONMENT.NODE_FIREFOX) {
       try {
         const fileSystem = new FileSystemTools();
         const outputDir = await fileSystem.getDirectory(EXTERNAL_DIRECTORY + BACKUPS_DIRECTORY);
@@ -35434,7 +35804,7 @@ class Play {
       backgroundMusic.stop();
     }
 
-    if ((CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW) && this.song) {
+    if ((CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) && this.song) {
       try {
         let chartTitle = '';
         let chartAuthor = '';
@@ -37091,7 +37461,7 @@ class Play {
   shutdown() {
     this.shootingDown = true;
 
-    if (CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW) {
+    if (CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
       try {
         // TODO: Restore window title to "PadManiacs" (NW.js/pywebview)
       } catch (e) {}
@@ -42647,7 +43017,7 @@ class Editor {
       notifications.show(__("Nothing to export||Nada para exportar"), 2000, "error");
       return false;
     }
-    if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW) {
+    if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT === ENVIRONMENT.NODE_FIREFOX) {
       const fileSystem = new FileSystemTools();
       const outputDir = await this.getEditorOutputDir(fileSystem);
       const subdir = await this.getUniqueExportSubdir(fileSystem, outputDir, baseName);
@@ -42934,7 +43304,7 @@ class Editor {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-    } else if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW) {
+    } else if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT === ENVIRONMENT.NODE_FIREFOX) {
       await this.saveFileToFilesystem(blob, filename);
     }
   }
@@ -43419,7 +43789,7 @@ class Editor {
     const chart = this.song && (this.song.chart || this.song);
     let data = (typeof PadManiacsJSON !== "undefined") ? PadManiacsJSON.createEmpty() : { version: 1, markers: [] };
     try {
-      if ((CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW) && chart && chart.externalPath) {
+      if ((CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT === ENVIRONMENT.NODE_FIREFOX) && chart && chart.externalPath) {
         const fs = new FileSystemTools();
         const dir = await fs.getDirectory(chart.externalPath);
         data = await PadManiacsJSON.loadFromDirectory(fs, dir);
@@ -43438,7 +43808,7 @@ class Editor {
 
   async savePadManiacsData() {
     if (!this.padManiacsData) return;
-    if (CURRENT_ENVIRONMENT !== ENVIRONMENT.CORDOVA && CURRENT_ENVIRONMENT !== ENVIRONMENT.NWJS && CURRENT_ENVIRONMENT !== ENVIRONMENT.PYWEBVIEW) return;
+    if (CURRENT_ENVIRONMENT !== ENVIRONMENT.CORDOVA && CURRENT_ENVIRONMENT !== ENVIRONMENT.NWJS && CURRENT_ENVIRONMENT !== ENVIRONMENT.PYWEBVIEW && CURRENT_ENVIRONMENT !== ENVIRONMENT.NODE_FIREFOX) return;
     const chart = this.song && (this.song.chart || this.song);
     const dirPath = chart && chart.externalPath;
     if (!dirPath) return;
@@ -44758,7 +45128,8 @@ class ChartRenderer {
     this.speedMod = this.options.speedMod || "X-MOD";
     
     // Note color option (default to NOTE)
-    this.noteColorOption = this.options.noteColorOption || "NOTE";
+    this.noteColorOption = options.noteColorOption || options.noteColor || "NOTE";
+    this.options.noteColorOption = this.noteColorOption;
 
     // Define color constants for spritesheet frames
     const COLORS = {
@@ -46401,7 +46772,7 @@ class Player {
       speedMod: settings.speedMod || Account.settings.speedMod,
       scrollDirection: settings.scrollDirection || Account.settings.scrollDirection,
       noteSpeedMultiplier: settings.noteSpeedMult || Account.settings.noteSpeedMult,
-      noteColor: settings.noteColorOption || Account.settings.noteColorOption || "NOTE",
+      noteColorOption: settings.noteColorOption || Account.settings.noteColorOption || "NOTE",
       displayPosition: playerSide,
       parent: settings.parent || null,
       player: this

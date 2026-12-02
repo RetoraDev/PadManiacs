@@ -132,6 +132,17 @@ window.openExternalUrl = url => {
       a.click();
       break;
     }
+    case ENVIRONMENT.NODE_FIREFOX: {
+      const base = (typeof window !== 'undefined' && window.__PM_NODE_FIREFOX_API__)
+        ? window.__PM_NODE_FIREFOX_API__
+        : ((typeof location !== 'undefined' && location.origin ? location.origin : 'http://127.0.0.1:4173') + '/__pm__');
+      fetch(base.replace(/\/$/, '') + '/open_external', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: encodedUrl })
+      }).catch(console.error);
+      break;
+    }
     case ENVIRONMENT.WEB:
     default: {
       const a = document.createElement('a');

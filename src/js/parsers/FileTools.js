@@ -342,7 +342,7 @@ class FileTools {
     }
 
     // Si es un path de archivo local (Cordova/NWJS)
-    if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW) {
+    if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT === ENVIRONMENT.NODE_FIREFOX) {
       // NW.js fallback: try reading as a filesystem path
       if (typeof require !== 'undefined') {
         try {
