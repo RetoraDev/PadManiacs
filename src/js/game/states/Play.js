@@ -1013,15 +1013,50 @@ class Play {
    */
   drawFallbackBackground() {
     if (this.shootingDown) return;
-    
-    // Use default song bg as fallback
-    const element = this.preloadedBackgroundElements[this.song.chart.background];
-    
-    if (element && !element.__errored) {
-      this.drawBackground(element);
-    } else {
-      this.clearBackground();
+
+    const chart = this.song && this.song.chart ? this.song.chart : {};
+    const bgFile = chart.background;
+    const bgUrl = chart.backgroundUrl;
+
+    if (bgFile && bgFile !== 'no-media' && bgUrl && bgUrl !== 'no-media') {
+      const element = this.preloadedBackgroundElements[bgFile];
+      if (element && !element.__errored) {
+        try {
+          this.backgroundSprite.ctx.drawImage(element, 0, 0, 240, 140);
+          this.backgroundSprite.dirty();
+          this.backgroundSprite.alpha = Account.settings.backgroundOpacity;
+          this.backgroundGradient.visible = true;
+          return;
+        } catch (e) {
+          console.warn('[Play] Fallback background draw failed:', e);
+        }
+      }
+
+      // Try loading chart background directly if not preloaded/errored
+      if (!element || element.__errored) {
+        const img = document.createElement('img');
+        img.__type = 'image';
+        img.__url = bgUrl;
+        img.onload = () => {
+          if (this.shootingDown) return;
+          img.__errored = false;
+          this.preloadedBackgroundElements[bgFile] = img;
+          this.backgroundSprite.ctx.drawImage(img, 0, 0, 240, 140);
+          this.backgroundSprite.dirty();
+          this.backgroundSprite.alpha = Account.settings.backgroundOpacity;
+          this.backgroundGradient.visible = true;
+        };
+        img.onerror = () => {
+          img.__errored = true;
+          this.preloadedBackgroundElements[bgFile] = img;
+          if (!this.shootingDown) this.clearBackground();
+        };
+        img.src = bgUrl;
+        return;
+      }
     }
+
+    this.clearBackground();
   }
   
   /**
