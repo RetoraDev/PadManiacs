@@ -34,3 +34,7 @@
 
 - KISS: Keep It Simple. Prefer the simplest solution that meets the requirement.
 - DRY: Don't Repeat Yourself. Reuse/abstract shared logic instead of duplicating it, when it keeps code clear.
+
+## AGENTS compliance rule (MUST survive compaction)
+
+- Before every task, re-read and follow all rules in this AGENTS.md file, even if the task seems small or routine.

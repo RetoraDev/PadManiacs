@@ -87,18 +87,27 @@ class SMFile {
         case '#SAMPLELENGTH': if (p[1]) out.sampleLength = parseFloat(p[1]); break;
         case '#OFFSET': out.offset = Number(p[1]); break;
         case '#BANNER': {
-          const resolved = SMFile.resolveMedia(p[1], src, out);
-          if (resolved) { out.banner = p[1]; out.bannerUrl = resolved.url; }
+          if (p[1]) {
+            out.banner = p[1];
+            const resolved = SMFile.resolveMedia(p[1], src, out);
+            if (resolved) out.bannerUrl = resolved.url;
+          }
           break;
         }
         case '#BACKGROUND': {
-          const resolved = SMFile.resolveMedia(p[1], src, out);
-          if (resolved) { out.background = p[1]; out.backgroundUrl = resolved.url; }
+          if (p[1]) {
+            out.background = p[1];
+            const resolved = SMFile.resolveMedia(p[1], src, out);
+            if (resolved) out.backgroundUrl = resolved.url;
+          }
           break;
         }
         case '#CDTITLE': {
-          const resolved = SMFile.resolveMedia(p[1], src, out);
-          if (resolved) { out.cdtitle = p[1]; out.cdtitleUrl = resolved.url; }
+          if (p[1]) {
+            out.cdtitle = p[1];
+            const resolved = SMFile.resolveMedia(p[1], src, out);
+            if (resolved) out.cdtitleUrl = resolved.url;
+          }
           break;
         }
         case '#MUSIC': {
@@ -263,8 +272,8 @@ class SMFile {
       }
       return { url, file };
     }
-    if (source.baseUrl != null && source.baseUrl !== '') {
-      const baseUrl = source.baseUrl.endsWith('/') ? source.baseUrl : source.baseUrl + '/';
+    if (source.baseUrl != null) {
+      const baseUrl = source.baseUrl ? (source.baseUrl.endsWith('/') ? source.baseUrl : source.baseUrl + '/') : '';
       const url = SMFile.resolveFileUrl(filename, baseUrl);
       if (out && out.fileUrls && !opts.forLyrics) out.fileUrls[String(filename).toLowerCase()] = url;
       return { url, file: null };
