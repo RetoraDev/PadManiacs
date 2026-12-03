@@ -314,8 +314,6 @@ class ScreenRecorder {
   async addAudioToStream(audioElement = null, audioDelay = 0) {
     try {
       if (audioElement) {
-        if (audioDelay > 0) await new Promise(resolve => setTimeout(resolve, audioDelay));
-
         if (typeof MediaStream !== 'undefined' && audioElement instanceof MediaStream) {
           const tracks = audioElement.getAudioTracks();
           if (tracks.length > 0) {
@@ -333,9 +331,6 @@ class ScreenRecorder {
         }
 
         if (audioElement.src) {
-          if (typeof audioElement.currentTime === 'number' && audioDelay > 0 && audioElement.currentTime > 0) {
-            audioElement.currentTime = Math.max(0, audioElement.currentTime - (audioDelay / 1000));
-          }
           if (typeof audioElement.paused !== 'undefined' && audioElement.paused && audioElement.play) {
             try { await audioElement.play(); } catch (playError) { console.warn('Could not play audio element:', playError); }
           }

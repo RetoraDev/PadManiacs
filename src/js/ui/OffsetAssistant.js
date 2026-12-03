@@ -156,17 +156,16 @@ class OffsetAssistant extends Phaser.Sprite {
    * Preloads the assist tick sound and plays the first tick immediately.
    */
   startTickSound() {
-    // Preload the tick sound if not already loaded
     if (!game.cache.checkSoundKey('assist_tick')) {
       console.warn("Tick sound not preloaded!");
       return;
     }
-    
-    // Play first tick immediately
+
+    const now = this.game.time.now;
     this.playTickSound();
-    this.lastTickTime = this.game.time.now;
-    this.nextTickTime = this.lastTickTime;
-    this.tickTimes.push(this.lastTickTime);
+    this.lastTickTime = now;
+    this.tickTimes.push(now);
+    this.nextTickTime = now + this.tickInterval;
   }
 
   /**
@@ -174,20 +173,20 @@ class OffsetAssistant extends Phaser.Sprite {
    */
   updateTickSound() {
     if (this.destroyed) return;
-    
+
     const currentTime = this.game.time.now;
-    
-    // Check if it's time for the next tick
-    if (currentTime >= this.nextTickTime) {
+    let guard = 0;
+    while (currentTime >= this.nextTickTime && guard < 4) {
       this.playTickSound();
-      this.lastTickTime = currentTime;
-      this.nextTickTime = currentTime + this.tickInterval;
-      this.tickTimes.push(currentTime);
-      // Keep only recent tick timestamps so lookups stay cheap
-      if (this.tickTimes.length > this.maxTaps + 4) {
-        this.tickTimes.shift();
-      }
+      this.tickTimes.push(this.nextTickTime);
+      this.lastTickTime = this.nextTickTime;
+      this.nextTickTime += this.tickInterval;
+      guard++;
     }
+    if (guard >= 4 && currentTime >= this.nextTickTime) {
+      this.nextTickTime = currentTime + this.tickInterval;
+    }
+    while (this.tickTimes.length > this.maxTaps + 4) this.tickTimes.shift();
   }
 
   /**
@@ -371,29 +370,23 @@ class OffsetAssistant extends Phaser.Sprite {
    * cleans up, and returns to the settings menu.
    */
   exit() {
-    // Calculate final offset as the median of recent measurements
     let finalOffset = 0;
-    
+
     if (this.calculatedOffsets.length > 0) {
       finalOffset = Math.round(this.median(this.calculatedOffsets) / this.snapMs) * this.snapMs;
     } else if (this.taps.length > 0) {
-      // Fallback: read the value currently displayed
       const currentOffset = this.parseOffsetText();
       if (currentOffset !== null) finalOffset = currentOffset;
     }
-    
+
     finalOffset = Phaser.Math.clamp(finalOffset, -this.maxOffset, this.maxOffset);
-    
+    if (Math.abs(finalOffset) < this.deadZoneMs) finalOffset = 0;
+
     Account.settings.userOffset = finalOffset;
     saveAccount();
-    
-    // Show confirmation
+
     notifications.show(`Offset set to ${finalOffset}ms`);
-    
-    // Resume background music
     this.resumeBackgroundMusic();
-    
-    // Return to settings menu
     this.destroy();
     game.state.getCurrentState().menu();
   }

@@ -216,9 +216,12 @@ class Play {
     this.visibilityChangeListener = () => {
       if (document.hidden) {
         if (!this.isPaused) this.pause();
-        this.audio.volume = 0;
+        if (this.isWebAudio() && this.audioGain) this.audioGain.gain.value = 0;
+        else if (this.audio) this.audio.volume = 0;
       } else {
-        this.audio.volume = Account.settings.volume / 100;
+        const vol = (Account.settings.volume || 0) / 100;
+        if (this.isWebAudio() && this.audioGain) this.audioGain.gain.value = vol;
+        else if (this.audio) this.audio.volume = vol;
       }
     };
     
@@ -775,17 +778,16 @@ class Play {
   songStart() {
     this.setInitialBackground();
     
-    const FIXED_DELAY = this.FIXED_DELAY; 
-    // Positive userOffset means the audio output is delayed, so we give it more
-    // lead-in. Never let the pre-roll delay collapse to zero or go negative, or
-    // the audio would be scheduled in the past and every note would start overdue.
-    const DELAY = Math.max(0, FIXED_DELAY + this.userOffset);
-    
+    const FIXED_DELAY = this.FIXED_DELAY;
+    const DELAY = FIXED_DELAY;
+
     this.showSongInfo();
-    
+
     const chartOffset = this.song.chart.offset || 0;
-    
-    this.startTime = game.time.now + DELAY - chartOffset * 1000;
+    this.audioStartWall = game.time.now + DELAY;
+    // Keep pre-roll and audio-based chart time on the same formula:
+    // chartNow = audioPos + chartOffset - userOffset
+    this.startTime = this.audioStartWall - chartOffset * 1000 + this.userOffset;
     
     game.time.events.add(Math.max(0, DELAY / 2), () => this.checkModifiersScreenButton());
     
@@ -1812,18 +1814,11 @@ class Play {
   }
   
   /**
-   * Returns the current play time in seconds and beats, accounting for pauses.
+   * Returns the current playback position in seconds and beats.
    *
-   * Once the song is running the position is read from the audio element's own
-   * playback clock rather than the wall clock. The audio clock is the only
-   * source that reflects what the player actually hears, so it stays in sync
-   * across devices (including Bluetooth headphones whose output lags by a
-   * variable amount) instead of drifting against a fixed timer.
-   *
-   * The configured output latency is subtracted because it is the delay between
-   * the audio clock position and the sound reaching the ears; the user offset is
-   * then subtracted as a residual (positive offset = audio arrives late, so the
-   * visuals wait for it).
+   * Once the song is running the position is read from the audio clock rather
+   * than the wall clock, so it stays in sync with what is actually heard.
+   * userOffset is subtracted (positive = audio arrives late, so visuals wait).
    *
    * @returns {Object} Object with numeric "now" and "beat" fields
    */
@@ -1832,8 +1827,9 @@ class Play {
     let elapsed;
     const audioTime = this.getAudioPlaybackTime();
     const hasAudio = this.isWebAudio() ? !!this.audioBuffer : !!(this.audio && !isNaN(this.audio.currentTime));
+    const webAudioReady = !this.isWebAudio() || this.audioWebPlaying || this.isPaused;
 
-    if (this.started && hasAudio) {
+    if (this.started && hasAudio && webAudioReady) {
       const audioMs = (this.isPaused ? this.pausedAudioTime : audioTime) * 1000;
       elapsed = audioMs + chartOffset * 1000 - this.userOffset;
     } else {
