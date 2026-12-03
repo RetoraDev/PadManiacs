@@ -25,7 +25,7 @@
  */
 class FullScreenAudioVisualizer {
   constructor(audioElement, options = {}) {
-    /** @type {HTMLAudioElement} The audio element being analyzed */
+    /** @type {HTMLAudioElement|Object|null} The audio element or WebAudio source config */
     this.audioElement = audioElement;
     /** @type {Object} Visualization configuration options */
     this.options = {
@@ -37,7 +37,9 @@ class FullScreenAudioVisualizer {
       smoothing: 0.8,
       alpha: 1,
       fftSize: 256,
-      visualizationType: 'circular', // 'bars', 'waveform', 'circular', 'symmetrical'
+      visualizationType: 'circular',
+      webAudioGain: null,
+      webAudioContext: null,
       ...options
     };
     
@@ -53,19 +55,17 @@ class FullScreenAudioVisualizer {
     this.frequencyData = null;
     /** @type {boolean} Whether the visualizer is active and analyzing */
     this.isActive = false;
+    /** @type {boolean} Whether this instance owns the AudioContext */
+    this._ownsAudioContext = false;
     
     this.setupAudioAnalysis();
   }
 
-  /**
-   * Creates the audio context and analyser, then connects the audio element source.
-   */
   setupAudioAnalysis() {
     try {
-      // Create audio context if not already created
       if (!this.audioContext) {
-        /** @type {AudioContext} Web Audio context driving the analyser */
-        this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        this.audioContext = this.options.webAudioContext || new (window.AudioContext || window.webkitAudioContext)();
+        this._ownsAudioContext = !this.options.webAudioContext;
       }
       
       this.analyser = this.audioContext.createAnalyser();
@@ -78,49 +78,39 @@ class FullScreenAudioVisualizer {
       this.dataArray = new Uint8Array(this.bufferLength);
       this.frequencyData = new Uint8Array(this.bufferLength);
       
-      // Connect audio element to analyser
-      if (this.audioElement) {
+      if (this.options.webAudioGain && this.options.webAudioGain.connect) {
+        try { this.options.webAudioGain.connect(this.analyser); } catch (e) {}
+        this.isActive = true;
+      } else if (this.audioElement) {
         this.connectAudioSource();
+        this.isActive = true;
+      } else {
+        this.isActive = true;
       }
-      
-      this.isActive = true;
-      
     } catch (error) {
       console.warn('FullScreenAudioVisualizer: Audio analysis not supported:', error);
       this.isActive = false;
     }
   }
 
-  /**
-   * Connects or reconnects the audio element to the analyser node.
-   */
   connectAudioSource() {
     if (!this.audioElement || !this.analyser) return;
     
     try {
-      // Disconnect existing source if any
       if (this.source) {
-        this.source.disconnect();
+        try { this.source.disconnect(); } catch (e) {}
       }
-      
-      // Create new source and connect
-      /** @type {MediaElementAudioSourceNode} Audio source node linked to the audio element */
       this.source = this.audioContext.createMediaElementSource(this.audioElement);
       this.source.connect(this.analyser);
       this.analyser.connect(this.audioContext.destination);
-      
     } catch (error) {
       console.warn('FullScreenAudioVisualizer: Could not connect audio source:', error);
     }
   }
 
-  /**
-   * Swaps in a new audio element and reconnects it to the analyser.
-   * @param {HTMLAudioElement} audioElement - The new audio element
-   */
   setAudioSource(audioElement) {
     this.audioElement = audioElement;
-    if (this.isActive) {
+    if (this.isActive && audioElement) {
       this.connectAudioSource();
     }
   }
@@ -395,29 +385,16 @@ class FullScreenAudioVisualizer {
    */
   destroy() {
     this.isActive = false;
-    
-    // Disconnect audio nodes
     if (this.source) {
-      this.source.disconnect();
+      try { this.source.disconnect(); } catch (e) {}
     }
-    
     if (this.analyser) {
-      this.analyser.disconnect();
+      try { this.analyser.disconnect(); } catch (e) {}
     }
-    
-    // Close audio context
-    if (this.audioContext && this.audioContext.state !== 'closed') {
-      this.audioContext.close().catch(error => {
-        console.warn('Error closing audio context:', error);
-      });
+    if (this._ownsAudioContext && this.audioContext && this.audioContext.state !== 'closed') {
+      this.audioContext.close().catch(() => {});
     }
-    
-    // Remove graphics
-    if (this.graphics) {
-      this.graphics.destroy();
-    }
-    
-    // Clean up references
+    if (this.graphics) this.graphics.destroy();
     this.audioElement = null;
     this.analyser = null;
     this.source = null;

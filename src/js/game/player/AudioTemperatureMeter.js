@@ -4,7 +4,7 @@
  * @summary Audio-based tempo meter for dynamic background effects
  * @constructor
  * @param {Phaser.Scene} scene - The Phaser game scene
- * @param {HTMLAudioElement} audioElement - The game audio element to analyze
+ * @param {HTMLAudioElement|Object} audioElement - Audio element or WebAudio source
  * @features
  * Volume-based silence detection
  * BPM spike detection for intensity changes
@@ -29,7 +29,7 @@ class AudioTemperatureMeter {
   constructor(scene, audioElement) {
     /** @type {Object} The gameplay scene this meter belongs to */
     this.scene = scene;
-    /** @type {HTMLAudioElement} Audio element whose volume is monitored */
+    /** @type {HTMLAudioElement|Object|null} Audio source */
     this.audio = audioElement;
     
     /** @type {Phaser.Signal} Dispatched when the temperature switches to high */
@@ -98,8 +98,23 @@ class AudioTemperatureMeter {
    */
   setupVolumeDetection() {
     if (!this.audio) return;
-    
+
     try {
+      const isWebAudioSource = this.audio && typeof this.audio === 'object' && (this.audio.context || this.audio.getOutputNode);
+      if (isWebAudioSource) {
+        this.audioContext = this.audio.context || (this.scene && this.scene.audioCtx) || null;
+        this.analyser = this.audioContext ? this.audioContext.createAnalyser() : null;
+        if (!this.analyser) return;
+        this.analyser.fftSize = 256;
+        this.bufferLength = this.analyser.frequencyBinCount;
+        this.dataArray = new Uint8Array(this.bufferLength);
+        const sourceNode = this.audio.getOutputNode ? this.audio.getOutputNode() : this.audio.sourceNode;
+        if (sourceNode && sourceNode.connect) sourceNode.connect(this.analyser);
+        // no destination connection: avoid double audio
+        this._ownsAudioContext = false;
+        return;
+      }
+
       /** @type {AudioContext} Web Audio context backing the analyser */
       this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
       /** @type {AnalyserNode} Sine/frequency analyser reading loudness */
@@ -109,10 +124,11 @@ class AudioTemperatureMeter {
       this.bufferLength = this.analyser.frequencyBinCount;
       /** @type {Uint8Array} Buffer receiving the frequency data */
       this.dataArray = new Uint8Array(this.bufferLength);
-      
+
       const source = this.audioContext.createMediaElementSource(this.audio);
       source.connect(this.analyser);
       this.analyser.connect(this.audioContext.destination);
+      this._ownsAudioContext = true;
     } catch (error) {
       // console.warn("Volume detection not available");
     }
@@ -426,26 +442,13 @@ class AudioTemperatureMeter {
     this.onHighTemperature.dispose();
     this.onLowTemperature.dispose();
     
-    // TODO: No idea why song audio mutes for every game if I destroy this. For now trust JavaScript garbage collection
-    /*
-    // Cerrar audio context correctamente
-    if (this.audioContext) {
-      //this.audioContext.close().catch(e => console.warn("Error closing audio context:", e));
-      //this.audioContext = null;
+    if (this._ownsAudioContext && this.audioContext && this.audioContext.state !== 'closed') {
+      try { this.audioContext.close(); } catch (e) {}
     }
-    
-    
-    // Limpiar analyser y source
     if (this.analyser) {
-      //this.analyser.disconnect();
+      try { this.analyser.disconnect(); } catch (e) {}
       this.analyser = null;
     }
-    
-    if (this.source) {
-      //this.source.disconnect();
-      this.source = null;
-    }
-    */
     // Limpiar debug text
     if (this.debugText) {
       this.debugText.destroy();

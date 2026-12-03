@@ -55,7 +55,7 @@ class ScreenRecorder {
 
   /**
    * Starts recording the game canvas, optionally adding audio to the stream.
-   * @param {HTMLAudioElement} [audioElement] - Audio element to record along with the video
+   * @param {HTMLAudioElement|MediaStream|Object} [audioElement] - Audio element, MediaStream, or WebAudio source
    * @param {number} [audioDelay=0] - Delay in milliseconds applied to audio capture
    */
   async start(audioElement = null, audioDelay = 0) {
@@ -306,56 +306,51 @@ class ScreenRecorder {
 
   // Add audio to the stream
   /**
-   * Attaches audio tracks to the recording stream from the audio element or microphone.
-   * @param {HTMLAudioElement} [audioElement] - Audio element to capture
+   * Adds audio tracks from an element, MediaStream, or microphone into the recording stream.
+   * @param {HTMLAudioElement|MediaStream|Object} [audioElement] - Audio element, MediaStream, or WebAudio source
    * @param {number} [audioDelay=0] - Delay in milliseconds applied before capture
    * @returns {Promise<boolean>} Whether audio was successfully added
    */
   async addAudioToStream(audioElement = null, audioDelay = 0) {
     try {
-      if (audioElement && audioElement.src) {
-        // Apply audio delay if specified
-        if (audioDelay > 0) {
-          console.log(`Applying audio delay: ${audioDelay}ms`);
-          
-          // Create a delay by setting currentTime back
-          if (audioElement.currentTime > 0) {
+      if (audioElement) {
+        if (audioDelay > 0) await new Promise(resolve => setTimeout(resolve, audioDelay));
+
+        if (typeof MediaStream !== 'undefined' && audioElement instanceof MediaStream) {
+          const tracks = audioElement.getAudioTracks();
+          if (tracks.length > 0) {
+            tracks.forEach(track => this.stream.addTrack(track));
+            return true;
+          }
+        }
+
+        if (audioElement && typeof audioElement === 'object' && typeof audioElement.getAudioTracks === 'function') {
+          const tracks = audioElement.getAudioTracks();
+          if (tracks.length > 0) {
+            tracks.forEach(track => this.stream.addTrack(track));
+            return true;
+          }
+        }
+
+        if (audioElement.src) {
+          if (typeof audioElement.currentTime === 'number' && audioDelay > 0 && audioElement.currentTime > 0) {
             audioElement.currentTime = Math.max(0, audioElement.currentTime - (audioDelay / 1000));
           }
-          
-          // Wait for the delay period
-          await new Promise(resolve => setTimeout(resolve, audioDelay));
-        }
-        
-        // Ensure audio element is playing and has a valid source
-        if (audioElement.paused) {
-          console.warn('Audio element is paused, attempting to play it');
-          try {
-            await audioElement.play();
-          } catch (playError) {
-            console.warn('Could not play audio element:', playError);
+          if (typeof audioElement.paused !== 'undefined' && audioElement.paused && audioElement.play) {
+            try { await audioElement.play(); } catch (playError) { console.warn('Could not play audio element:', playError); }
           }
-        }
-        
-        // Check if captureStream is supported for this audio element
-        if (audioElement.captureStream) {
-          const audioStream = audioElement.captureStream();
-          
-          // Wait a bit for the stream to initialize
-          await new Promise(resolve => setTimeout(resolve, 100));
-          
-          if (audioStream && audioStream.getAudioTracks().length > 0) {
-            audioStream.getAudioTracks().forEach(track => {
-              console.log('Adding audio track:', track);
-              this.stream.addTrack(track);
-            });
-            console.log('Game audio added to recording');
-            return true;
-          } else {
+          if (audioElement.captureStream) {
+            const audioStream = audioElement.captureStream();
+            await new Promise(resolve => setTimeout(resolve, 100));
+            if (audioStream && audioStream.getAudioTracks().length > 0) {
+              audioStream.getAudioTracks().forEach(track => this.stream.addTrack(track));
+              console.log('Game audio added to recording');
+              return true;
+            }
             console.warn('Audio stream has no audio tracks');
+          } else {
+            console.warn('Audio element does not support captureStream');
           }
-        } else {
-          console.warn('Audio element does not support captureStream');
         }
       }
       

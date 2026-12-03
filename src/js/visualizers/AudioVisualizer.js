@@ -43,6 +43,20 @@ class AudioVisualizer extends Visualizer {
    */
   setupAudioAnalysis() {
     try {
+      const webAudio = this.scene && this.scene.isWebAudio && this.scene.isWebAudio();
+      if (webAudio) {
+        this.audioContext = this.scene.audioCtx || (this.scene.ensurePlayAudioContext && this.scene.ensurePlayAudioContext());
+        this.analyser = this.audioContext.createAnalyser();
+        this.analyser.fftSize = 64;
+        this.analyser.maxDecibels = -10;
+        this.analyser.smoothingTimeConstant = 0.1;
+        this.bufferLength = this.analyser.frequencyBinCount;
+        this.dataArray = new Uint8Array(this.bufferLength);
+        if (this.scene.audioGain) this.scene.audioGain.connect(this.analyser);
+        this._ownsAudioContext = false;
+        return;
+      }
+
       this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
       this.analyser = this.audioContext.createAnalyser();
       this.analyser.fftSize = 64;
@@ -51,15 +65,14 @@ class AudioVisualizer extends Visualizer {
       this.bufferLength = this.analyser.frequencyBinCount;
       this.dataArray = new Uint8Array(this.bufferLength);
 
-      // Connect to game audio if available
       if (this.scene.audio) {
         const source = this.audioContext.createMediaElementSource(this.scene.audio);
         source.connect(this.analyser);
         this.analyser.connect(this.audioContext.destination);
       }
+      this._ownsAudioContext = true;
     } catch (error) {
       console.warn('Audio visualizer not supported:', error);
-      /** @type {boolean} Whether the visualizer is running and drawing */
       this.active = false;
     }
   }
@@ -97,8 +110,12 @@ class AudioVisualizer extends Visualizer {
    */
   destroy() {
     super.destroy();
-    if (this.audioContext) {
-      this.audioContext.close();
+    if (this.analyser) {
+      try { this.analyser.disconnect(); } catch (e) {}
+      this.analyser = null;
+    }
+    if (this._ownsAudioContext && this.audioContext && this.audioContext.state !== 'closed') {
+      try { this.audioContext.close(); } catch (e) {}
     }
   }
 }

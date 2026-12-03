@@ -96,6 +96,24 @@ class Play {
     this.metronome = null;
     /** @type {?ScreenRecorder} Recorder capturing the playthrough */
     this.gameRecorder = null;
+    /** @type {string} Audio engine: 'audiotag' or 'webaudio' */
+    this.audioEngine = (Account.settings.audioEngine || 'audiotag').toLowerCase();
+    /** @type {AudioContext|null} WebAudio context for gameplay playback */
+    this.audioCtx = null;
+    /** @type {AudioBuffer|null} Decoded WebAudio buffer */
+    this.audioBuffer = null;
+    /** @type {AudioBufferSourceNode|null} Active WebAudio source */
+    this.audioSource = null;
+    /** @type {GainNode|null} Master gain for WebAudio playback */
+    this.audioGain = null;
+    /** @type {MediaStreamAudioDestinationNode|null} Stream destination for recording WebAudio */
+    this.audioStreamDest = null;
+    /** @type {number} AudioContext time when WebAudio playback started */
+    this.audioStartedAtCtx = 0;
+    /** @type {number} Buffer offset (seconds) when WebAudio playback started */
+    this.audioStartedOffset = 0;
+    /** @type {boolean} Whether WebAudio playback is currently active */
+    this.audioWebPlaying = false;
     /** @type {boolean} Whether this is an editor playtest run */
     this.playtestMode = playtestMode;
     /** @type {boolean} Whether the full combo overlay animation has started */
@@ -373,9 +391,20 @@ class Play {
    * Creates and loads the audio element, then builds the audio visualizer.
    * @returns {Promise<string|undefined>} Resolves when the audio can play
    */
-  setupAudio() {
+  async setupAudio() {
+    if (this.isWebAudio()) {
+      try {
+        await this.setupWebAudio();
+        this.createVisualizer();
+        this.setupSongTemperature();
+        return;
+      } catch (e) {
+        console.warn('WebAudio setup failed, falling back to Audio Tag:', e);
+        this.audioEngine = 'audiotag';
+      }
+    }
+
     return new Promise(resolve => {
-      // Create audio element and wait for it to load
       /** @type {HTMLAudioElement} Audio element used for the song playback */
       this.audio = this.audio || document.createElement("audio");
       this.audio.volume = Account.settings.volume / 100;
@@ -389,13 +418,107 @@ class Play {
         resolve('error');
         this.audio.onerror = null;
       };
-      
-      // Create visualizer after audio initialized since some visualizers spect the audio to exist
+
       this.createVisualizer();
-      
-      // Setup song temperature change detection
       this.setupSongTemperature();
     });
+  }
+
+  isWebAudio() {
+    return this.audioEngine === 'webaudio';
+  }
+
+  ensurePlayAudioContext() {
+    if (window._playAudioCtx && window._playAudioCtx.state !== 'closed') {
+      this.audioCtx = window._playAudioCtx;
+      return this.audioCtx;
+    }
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    this.audioCtx = new Ctx();
+    window._playAudioCtx = this.audioCtx;
+    return this.audioCtx;
+  }
+
+  async setupWebAudio() {
+    const ctx = this.ensurePlayAudioContext();
+    if (ctx.state === 'suspended') {
+      try { await ctx.resume(); } catch (e) {}
+    }
+    if (!this.audioGain) {
+      this.audioGain = ctx.createGain();
+      this.audioGain.connect(ctx.destination);
+    }
+    this.audioGain.gain.value = (Account.settings.volume || 0) / 100;
+    if (!this.audioStreamDest && ctx.createMediaStreamDestination) {
+      try {
+        this.audioStreamDest = ctx.createMediaStreamDestination();
+        this.audioGain.connect(this.audioStreamDest);
+      } catch (e) {
+        this.audioStreamDest = null;
+      }
+    }
+    const url = this.song?.chart?.audioUrl;
+    if (!url) throw new Error('No audio URL');
+    const cache = window._playAudioBufferCache || (window._playAudioBufferCache = { key: null, buffer: null });
+    if (cache.key === url && cache.buffer) {
+      this.audioBuffer = cache.buffer;
+    } else {
+      const response = await fetch(url);
+      const arrayBuffer = await response.arrayBuffer();
+      this.audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
+      cache.key = url;
+      cache.buffer = this.audioBuffer;
+    }
+    this.audio = null;
+  }
+
+  getAudioPlaybackTime() {
+    if (this.isWebAudio() && this.audioBuffer) {
+      if (this.audioWebPlaying && this.audioCtx) {
+        return Math.max(0, this.audioStartedOffset + (this.audioCtx.currentTime - this.audioStartedAtCtx));
+      }
+      return Math.max(0, this.pausedAudioTime || 0);
+    }
+    return this.audio ? (this.audio.currentTime || 0) : 0;
+  }
+
+  stopWebAudioSource() {
+    if (this.audioSource) {
+      try { this.audioSource.onended = null; this.audioSource.stop(); } catch (e) {}
+      try { this.audioSource.disconnect(); } catch (e) {}
+      this.audioSource = null;
+    }
+    this.audioWebPlaying = false;
+  }
+
+  startWebAudioPlayback(offsetSeconds = 0) {
+    if (!this.isWebAudio() || !this.audioBuffer) return false;
+    const ctx = this.ensurePlayAudioContext();
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    this.stopWebAudioSource();
+    const offset = Math.max(0, Math.min(offsetSeconds, this.audioBuffer.duration));
+    const source = ctx.createBufferSource();
+    source.buffer = this.audioBuffer;
+    source.connect(this.audioGain || ctx.destination);
+    source.onended = () => {
+      if (this.audioSource === source) {
+        this.audioSource = null;
+        this.audioWebPlaying = false;
+        if (this.started && !this.isPaused) this.songEnd();
+      }
+    };
+    this.audioSource = source;
+    this.audioStartedAtCtx = ctx.currentTime;
+    this.audioStartedOffset = offset;
+    this.audioWebPlaying = true;
+    try {
+      source.start(0, offset);
+      return true;
+    } catch (e) {
+      this.audioSource = null;
+      this.audioWebPlaying = false;
+      return false;
+    }
   }
   
   /**
@@ -579,17 +702,27 @@ class Play {
   /**
    * Wires the audio temperature meter to the HUD flash effects.
    */
+  getAudioAnalyserSource() {
+    if (this.isWebAudio()) {
+      return {
+        context: this.audioCtx || this.ensurePlayAudioContext(),
+        getOutputNode: () => this.audioGain
+      };
+    }
+    return this.audio;
+  }
+
   setupSongTemperature() {
-    const meter = new AudioTemperatureMeter(this, this.audio, this.song.chart);
-    
+    const meter = new AudioTemperatureMeter(this, this.getAudioAnalyserSource(), this.song.chart);
+
     meter.onHighTemperature.add(() => {
       this.startHudFlash();
     });
-    
+
     meter.onLowTemperature.add(() => {
       this.stopHudFlash();
     });
-    
+
     /** @type {AudioTemperatureMeter} Meter tracking the song's audio temperature */
     this.temperature = meter;
   }
@@ -657,14 +790,27 @@ class Play {
     game.time.events.add(Math.max(0, DELAY / 2), () => this.checkModifiersScreenButton());
     
     game.time.events.add(DELAY, () => {
-      this.audio?.play();
+      if (this.isWebAudio()) {
+        this.startWebAudioPlayback(0);
+      } else {
+        this.audio?.play();
+      }
       this.started = true;
-      if (window.recordNextGame) game.recorder.start(this.audio, 0);
+      if (window.recordNextGame) {
+        const recSource = this.isWebAudio() ? (this.audioStreamDest ? this.audioStreamDest.stream : null) : this.audio;
+        if (game.recorder.start.length >= 2) {
+          game.recorder.start(recSource, 0);
+        } else {
+          game.recorder.start(recSource);
+        }
+      }
       this.showHud();
       this.checkModifiersScreenButton();
     });
     
-    this.audioEndListener = this.audio.addEventListener("ended", () => this.songEnd(), { once: true });
+    if (!this.isWebAudio() && this.audio) {
+      this.audioEndListener = this.audio.addEventListener("ended", () => this.songEnd(), { once: true });
+    }
   }
   
   /**
@@ -1567,9 +1713,10 @@ class Play {
     if (this.isPaused) return;
     this.isPaused = true;
     this.pauseStartTime = game.time.now;
-    this.pausedAudioTime = this.audio ? this.audio.currentTime : 0;
+    this.pausedAudioTime = this.getAudioPlaybackTime();
     try { if (game.onPause) game.onPause.dispatch(this.song, this.difficultyIndex); } catch (e) {}
-    this.audio?.pause();
+    if (this.isWebAudio()) this.stopWebAudioSource();
+    else this.audio?.pause();
     this.video?.pause();
     this.showPauseMenu();
   }
@@ -1582,7 +1729,8 @@ class Play {
     this.totalPausedDuration += game.time.now - this.pauseStartTime;
     try { if (game.onResume) game.onResume.dispatch(this.song, this.difficultyIndex); } catch (e) {}
     this.video?.play();
-    this.audio?.play();
+    if (this.isWebAudio()) this.startWebAudioPlayback(this.pausedAudioTime || 0);
+    else this.audio?.play();
     this.hidePauseMenu();
   }
   
@@ -1682,24 +1830,20 @@ class Play {
   getCurrentTime() {
     const chartOffset = this.song.chart.offset || 0;
     let elapsed;
-    
-    if (this.started && this.audio && !isNaN(this.audio.currentTime)) {
-      // Real audio position in milliseconds, using the paused snapshot while paused
-      const audioMs = this.isPaused ? this.pausedAudioTime * 1000 : this.audio.currentTime * 1000;
-      
-      // Latency + user offset, both subtract because positive means "audio arrives late"
-      elapsed = audioMs
-        + chartOffset * 1000
-        - this.userOffset;
+    const audioTime = this.getAudioPlaybackTime();
+    const hasAudio = this.isWebAudio() ? !!this.audioBuffer : !!(this.audio && !isNaN(this.audio.currentTime));
+
+    if (this.started && hasAudio) {
+      const audioMs = (this.isPaused ? this.pausedAudioTime : audioTime) * 1000;
+      elapsed = audioMs + chartOffset * 1000 - this.userOffset;
     } else {
-      // Pre-roll (before the audio starts): keep the wall-clock countdown
       if (this.isPaused) {
         elapsed = this.pauseStartTime - this.startTime - this.totalPausedDuration;
       } else {
         elapsed = game.time.now - this.startTime - this.totalPausedDuration;
       }
     }
-    
+
     return {
       now: elapsed / 1000,
       beat: this.secToBeat(elapsed / 1000)
@@ -1868,11 +2012,16 @@ class Play {
       this._bgEffectTimer = null;
     }
     
-    this.audio.removeEventListener("ended", this.audioEndListener);
+    if (this.audio && this.audioEndListener) {
+      this.audio.removeEventListener("ended", this.audioEndListener);
+    }
     window.removeEventListener("visibilitychange", this.visibilityChangeListener);
-    this.audio.pause();
-    this.audio.onload = null;
-    this.audio.onerror = null;
+    this.stopWebAudioSource();
+    if (this.audio) {
+      try { this.audio.pause(); } catch (e) {}
+      this.audio.onload = null;
+      this.audio.onerror = null;
+    }
     
     if (this.video) {
       this.video.pause();

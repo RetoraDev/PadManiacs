@@ -105,9 +105,23 @@ class Settings {
       value => {
         Account.settings.sfxVolume = value;
         saveAccount();
-        if (backgroundMusic && backgroundMusic.audio) {
-          backgroundMusic.audio.volume = value / 100;
-        }
+      }
+    );
+
+    // Audio Engine
+    const audioEngineOptions = [
+      { value: 'audiotag', display: __("Audio Tag (Default)||Audio Tag (Predeterminado)") },
+      { value: 'webaudio', display: __("WebAudio (Experimental)||WebAudio (Experimental)") }
+    ];
+    const currentAudioEngine = Account.settings.audioEngine || 'audiotag';
+    const currentAudioEngineIndex = Math.max(0, audioEngineOptions.findIndex(opt => opt.value === currentAudioEngine));
+    settingsWindow.addSettingItem(
+      __("(Audio Engine|Motor de Audio)"),
+      audioEngineOptions.map(opt => opt.display),
+      currentAudioEngineIndex,
+      index => {
+        Account.settings.audioEngine = audioEngineOptions[index].value;
+        saveAccount();
       }
     );
 

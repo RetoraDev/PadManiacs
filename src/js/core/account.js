@@ -5,6 +5,7 @@ const DEFAULT_ACCOUNT = {
   settings: {
     volume: 100,
     sfxVolume: 100,
+    audioEngine: "audiotag",
     autoplay: false,
     language: 0,
     enableMenuMusic: true,
