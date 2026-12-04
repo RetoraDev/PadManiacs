@@ -363,13 +363,13 @@ class Editor {
         artistTranslit: "",
         genre: "",
         credit: "",
-        banner: "no-media",
+        banner: "",
         bannerUrl: "",
-        background: "no-media",
+        background: "",
         backgroundUrl: "",
         lyrics: "",
         lyricsContent: null,
-        cdtitle: "no-media",
+        cdtitle: "",
         cdtitleUrl: "",
         audio: "",
         audioUrl: "",
@@ -436,7 +436,7 @@ class Editor {
     this.bannerSprite.ctx.clearRect(0, 0, 96, 32);
     this.bannerSprite.dirty();
       
-    if (url && url !== "no-media") {
+    if (url) {
       const img = new Image();
       img.onload = () => {
         this.bannerSprite.ctx.drawImage(img, 0, 0, 86, 32);
@@ -502,7 +502,7 @@ class Editor {
    * @param {string} url - Image URL/blob/data URL.
    */
   loadBgPreviewImage(filename, url) {
-    if (!url || url === "no-media" || filename === "undefined") {
+    if (!url || filename === "undefined") {
       this.clearBackgroundPreview();
       return;
     }
@@ -531,7 +531,7 @@ class Editor {
   }
 
   loadBgPreviewVideo(filename, url) {
-    if (!url || url === "no-media" || filename === "undefined") {
+    if (!url || filename === "undefined") {
       this.clearBackgroundPreview();
       return;
     }
@@ -575,7 +575,7 @@ class Editor {
 
   applyBgPreview(bg) {
     const file = bg && bg.file;
-    if (!file || file === "-nosongbg-" || file === "no-media") {
+    if (!file || file === "-nosongbg-") {
       this.currentBgPreview = { file: file || "-nosongbg-", type: "image", beat: bg ? bg.beat : 0, activatedAt: 0 };
       this.clearBackgroundPreview();
       return;
@@ -603,7 +603,7 @@ class Editor {
     const chart = this.song && this.song.chart;
     if (chart) {
       const baseFile = chart.background;
-      if (baseFile && baseFile !== "no-media") {
+      if (baseFile) {
         active = { file: baseFile, url: chart.backgroundUrl, type: this.isVideoFilename(baseFile) ? "video" : "image", beat: -Infinity };
       } else {
         active = { file: "-nosongbg-", type: "image", beat: -Infinity };
@@ -624,6 +624,7 @@ class Editor {
 
     const key = (active.beat != null ? active.beat : -1) + "|" + (active.file || "") + "|" + (active.type || "");
     if (key !== this.currentBgPreviewKey) {
+      console.log(key, '->', this.currentBgPreviewKey);
       this.currentBgPreviewKey = key;
       this.applyBgPreview(active);
     }
@@ -684,7 +685,7 @@ class Editor {
    * @param {string} [url] - Image URL to render; a cleared canvas when null.
    */
   updateBackground(url = null) {
-    this.applyBgPreview({ file: (url && url !== "no-media") ? (this.song && this.song.chart ? this.song.chart.background : "background") : "-nosongbg-", url: url, type: "image", beat: -Infinity });
+    this.applyBgPreview({ file: url ? (this.song && this.song.chart ? this.song.chart.background : "background") : "-nosongbg-", url: url, type: "image", beat: -Infinity });
   }
   
   /**
@@ -1016,6 +1017,7 @@ class Editor {
     this.homeOverlay.visible = false;
     this.chartInfoOverlay.visible = false;
     this.bannerSprite.visible = false;
+    this.currentBgPreviewKey = null;
     this.navigationHint.updateHints('editor');
 
     this.chartRenderer.load(this.song, this.currentDifficultyIndex);
@@ -2824,7 +2826,7 @@ class Editor {
       }
 
       if (fileEntry) {
-        this.showLoadingScreen(`Loading ${targetProp} file||Cargando archivo "${targetProp}"`);
+        this.showLoadingScreen(__(`Loading ${targetProp} file||Cargando archivo "${targetProp}"`));
         
         const blob = await fileEntry.async("blob");
 
@@ -3118,9 +3120,9 @@ class Editor {
       await this.ensureFilesLoaded();
       const chart = this.song && this.song.chart ? this.song.chart : {};
       const entries = [];
-      if (this.files.audio && chart.audio && chart.audio !== "no-media") {
+      if (this.files.audio) {
         entries.push({ filename: chart.audio, data: this.files.audio });
-      } else if (chart.audio && chart.audio !== "no-media" && chart.audioUrl) {
+      } else if (chart.audio && chart.audioUrl) {
         entries.push({ filename: chart.audio, data: chart.audioUrl });
       }
       const ok = await this.saveLooseFilesToFolder(entries, this.getExportBaseName());
@@ -3140,14 +3142,14 @@ class Editor {
     const entries = [];
     const seen = new Set();
     const add = (filename, data, isVideo) => {
-      if (!filename || filename === "no-media" || filename === "-nosongbg-") return;
+      if (!filename || filename === "-nosongbg-") return;
       if (videosOnly && !isVideo) return;
       if (seen.has(filename)) return;
       seen.add(filename);
       entries.push({ filename, data });
     };
 
-    if (chart.background && chart.background !== "no-media") {
+    if (chart.background) {
       const name = chart.background;
       const isVideo = this.isVideoFilename(name);
       if (!videosOnly || isVideo) {
@@ -3157,7 +3159,7 @@ class Editor {
 
     if (Array.isArray(chart.backgrounds)) {
       for (const bg of chart.backgrounds) {
-        if (!bg || !bg.file || bg.file === "no-media" || bg.file === "-nosongbg-") continue;
+        if (!bg || !bg.file || bg.file === "-nosongbg-") continue;
         const isVideo = bg.type === "video" || this.isVideoFilename(bg.file);
         if (videosOnly && !isVideo) continue;
         add(bg.file, this.files.extra[bg.file] || bg.url, isVideo);
@@ -3214,7 +3216,7 @@ class Editor {
     }
     
     // Verificar y cargar background si no está cargado
-    if (!this.files.background && this.song.chart.backgroundUrl && this.song.chart.backgroundUrl !== "no-media") {
+    if (!this.files.background && this.song.chart.backgroundUrl) {
       try {
         this.files.background = await this.fetchFileAsBlob(this.song.chart.backgroundUrl);
       } catch (e) {
@@ -3223,7 +3225,7 @@ class Editor {
     }
     
     // Verificar y cargar banner si no está cargado
-    if (!this.files.banner && this.song.chart.bannerUrl && this.song.chart.bannerUrl !== "no-media") {
+    if (!this.files.banner && this.song.chart.bannerUrl) {
       try {
         this.files.banner = await this.fetchFileAsBlob(this.song.chart.bannerUrl);
       } catch (e) {
@@ -3234,7 +3236,7 @@ class Editor {
     // Verificar y cargar archivos extra (BG changes)
     if (this.song.chart.backgrounds) {
       for (const bg of this.song.chart.backgrounds) {
-        if (bg.file && bg.file !== "no-media" && bg.file !== "-nosongbg-" && !this.files.extra[bg.file]) {
+        if (bg.file && bg.file !== "-nosongbg-" && !this.files.extra[bg.file]) {
           try {
             if (bg.url) {
               this.files.extra[bg.file] = await this.fetchFileAsBlob(bg.url);
@@ -3263,15 +3265,15 @@ class Editor {
    */
   async addSongResourcesToZip(songData, zip) {
     // Add main files
-    if (songData.audio !== "no-media" && this.files.audio) {
+    if (songData.audio && this.files.audio) {
       await this.addFileToZip(zip, songData.audio, this.files.audio);
     }
     
-    if (songData.background !== "no-media" && this.files.background) {
+    if (songData.background && this.files.background) {
       await this.addFileToZip(zip, songData.background, this.files.background);
     }
     
-    if (songData.banner !== "no-media" && this.files.banner) {
+    if (songData.banner && this.files.banner) {
       await this.addFileToZip(zip, songData.banner, this.files.banner);
     }
     
@@ -3282,7 +3284,7 @@ class Editor {
     // Add BG change files
     if (songData.backgrounds) {
       for (const bg of songData.backgrounds) {
-        if (bg.file && bg.file !== "no-media" && this.files.extra[bg.file]) {
+        if (bg.file && this.files.extra[bg.file]) {
           await this.addFileToZip(zip, bg.file, this.files.extra[bg.file]);
         }
       }
@@ -4502,9 +4504,9 @@ class Editor {
       
       const updateIconTint = (icon, enabled) => icon.tint = enabled ? 0xffffff : 0x888888;
       
-      updateIconTint(this.audioIcon, this.files.audio);
-      updateIconTint(this.bgIcon, this.files.background && this.files.background !== "");
-      updateIconTint(this.bnIcon, this.files.banner && this.files.banner !== "");
+      updateIconTint(this.audioIcon, !!this.files.audio);
+      updateIconTint(this.bgIcon, !!this.files.background)
+      updateIconTint(this.bnIcon, !!this.files.banner);
       updateIconTint(this.lrcIcon, this.files.lyrics && this.files.lyrics.length);
       updateIconTint(this.extraIcon, this.files.extra && Object.entries(this.files.extra).length);
     } else if (this.currentScreen === "chartEdit") {

@@ -92,9 +92,13 @@ class FileTools {
   static async urlToBase64(url) {
     return new Promise(async (resolve, reject) => {
       try {
-        const dataUrl = await this.urlToDataURL(url);
-        const base64 = this.extractBase64(dataUrl);
-        resolve(base64);
+        if (!!url) {
+          const dataUrl = await this.urlToDataURL(url);
+          const base64 = this.extractBase64(dataUrl);
+          resolve(base64);
+        } else {
+          resolve(null);
+        }
       } catch (error) {
         resolve(null);
         throw new Error(error);
@@ -139,7 +143,7 @@ class FileTools {
    * @returns {string} The filename, or empty string if invalid
    */
   static getFilename(url) {
-    if (!url || url === "no-media") return "";
+    if (!url || typeof url !== "string") return "";
     const parts = url.split(/[\\/]/);
     return parts[parts.length - 1] || "";
   }
@@ -150,7 +154,7 @@ class FileTools {
    * @returns {string} The directory path, or empty string if invalid
    */
   static getDirectory(url) {
-    if (!url || url === "no-media") return "";
+    if (!url || typeof url !== "string") return "";
     const parts = url.split('/');
     parts.pop();
     return parts.join('/');
@@ -162,7 +166,7 @@ class FileTools {
    * @returns {string} The extension without the dot, or empty string if invalid
    */
   static getExtension(url) {
-    if (!url || url === "no-media") return "";
+    if (!url || typeof url !== "string") return "";
     const parts = url.split('.');
     return parts[parts.length - 1] || "";
   }

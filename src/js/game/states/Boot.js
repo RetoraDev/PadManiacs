@@ -188,16 +188,9 @@ class Boot {
     if (currentVersion >= 1.2) {
       Account.settings.enableMouse = true;
       game.input.mouse.enabled = true;
-    }
-    
-    if (currentVersion >= 1.3) {
-      // AVI bgvideo decode settings (added in 1.3)
-      if (!Account.settings.aviSettings) {
-        Account.settings.aviSettings = { ...DEFAULT_ACCOUNT.settings.aviSettings };
-      } else {
-        if (typeof Account.settings.aviSettings.useSystemFfmpeg === 'undefined') {
-          Account.settings.aviSettings.useSystemFfmpeg = false;
-        }
+      
+      if (typeof Account.settings.language === 'undefined') {
+        Account.settings.language = 0;
       }
     }
     
@@ -209,7 +202,7 @@ class Boot {
       if (typeof Account.settings.aviSettings.useSystemFfmpeg === 'undefined') {
         Account.settings.aviSettings.useSystemFfmpeg = false;
       }
-    } else if (oldVersion >= 1.3 && oldVersion < 1.4) {
+    } else if (oldVersion >= 1.3) {
       if (!Account.settings.aviSettings) {
         Account.settings.aviSettings = { ...DEFAULT_ACCOUNT.settings.aviSettings };
       }
@@ -218,6 +211,9 @@ class Boot {
       }
       if (typeof Account.settings.touch === 'undefined') {
         Account.settings.touch = DEFAULT_ACCOUNT.settings.touch;
+      }
+      if (typeof Account.settings.audioEngine === 'undefined') {
+        Account.settings.audioEngine = 'audiotag';
       }
     }
     

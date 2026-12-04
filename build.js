@@ -984,7 +984,7 @@ class BuildSystem {
       this.log(`Skipping desktop packaging for ${target.id} (--no-pack); staged to dist/nw/${target.id}/`, 'info');
     } else {
       const nwZipName = `padmaniacs-v${this.packageInfo.version}-${target.packageSuffix || target.id}.zip`;
-      const nwZipPath = path.join('../../', nwZipName);
+      const nwZipPath = `../../../${nwZipName}`;
       if (this.createZipArchive(tempNwDir, nwZipPath)) {
         this.log(`Desktop target build complete: ${target.name}`, 'success');
       } else {
@@ -1035,7 +1035,7 @@ class BuildSystem {
       this.log(`Skipping extra packaging for ${target.id} (--no-pack); staged to dist/extra/${target.id}/`, 'info');
     } else {
       const zipName = `padmaniacs-v${this.packageInfo.version}-${target.packageSuffix || target.id}.zip`;
-      const zipPath = path.join('../../', zipName);
+      const zipPath = `../../../${zipName}`;
       if (this.createZipArchive(tempDir, zipPath)) {
         this.log(`Extra target build complete: ${target.name}`, 'success');
       } else {
@@ -1093,7 +1093,7 @@ class BuildSystem {
         const unsignedUnalignedApkName = `padmaniacs-v${this.packageInfo.version}-android-unsigned-unaligned.apk`;
         const unsignedUnalignedApkPath = path.join(this.config.distDir, unsignedUnalignedApkName);
         
-        if (this.createZipArchive(tempAndroidDir, '../../' + unsignedUnalignedApkName)) {
+        if (this.createZipArchive(tempAndroidDir, `../../${unsignedUnalignedApkName}`)) {
           // Apply zipalign
           let unsignedApkName = `padmaniacs-v${this.packageInfo.version}-android-unsigned.apk`;
           let unsignedApkPath  = path.join(this.config.distDir, unsignedApkName);

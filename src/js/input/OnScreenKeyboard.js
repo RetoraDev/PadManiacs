@@ -201,7 +201,7 @@ class OnScreenKeyboard extends Phaser.Sprite {
     this.onDown.dispatch(key, input);
     
     if (key) {
-      if (!this.handleAction(key)) {
+      if (!this.handleAction(key.action)) {
         this.sendInput(key, input);
       }
     } else {

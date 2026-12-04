@@ -151,10 +151,10 @@ class Credits {
     
     if (window.localSongs && Array.isArray(window.localSongs)) {
       window.localSongs.forEach(song => {
-        if (song.background && song.background !== "no-media") {
+        if (song.background) {
           this.availableBackgrounds.push(song.backgroundUrl);
         }
-        if (song.banner && song.banner !== "no-media") {
+        if (song.banner) {
           this.availableBackgrounds.push(song.bannerUrl);
         }
       });
@@ -162,10 +162,10 @@ class Credits {
     
     if (window.externalSongs && Array.isArray(window.externalSongs)) {
       window.externalSongs.forEach(song => {
-        if (song.background && song.background !== "no-media") {
+        if (song.background) {
           this.availableBackgrounds.push(song.backgroundUrl);
         }
-        if (song.banner && song.banner !== "no-media") {
+        if (song.banner) {
           this.availableBackgrounds.push(song.bannerUrl);
         }
       });

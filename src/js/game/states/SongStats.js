@@ -76,7 +76,7 @@ class SongStats {
     this.futuristicLines = new FuturisticLines();
     
     const chart = this.song.chart;
-    if (chart.backgroundUrl && chart.backgroundUrl !== "no-media") {
+    if (chart.backgroundUrl) {
       const img = new Image();
       img.onload = () => {
         if (this.isDestroyed) return;
@@ -292,7 +292,7 @@ class SongStats {
     this.tabContent.addChild(banner);
     
     const chart = this.song.chart;
-    if (chart.bannerUrl && chart.bannerUrl !== "no-media") {
+    if (chart.bannerUrl) {
       const img = new Image();
       img.onload = () => {
         if (this.isDestroyed) return;

@@ -472,7 +472,7 @@ class Jukebox {
     this.bannerSprite.ctx.clearRect(0, 0, 96, 32);
     this.bannerSprite.dirty();
     
-    if (song.bannerUrl && song.bannerUrl !== "no-media") {
+    if (song.bannerUrl) {
       const bannerImg = new Image();
       bannerImg.onload = () => {
         this.bannerSprite.ctx.drawImage(bannerImg, 0, 0, 96, 32);
@@ -491,7 +491,7 @@ class Jukebox {
     this.videoElement.src = "";
     
     // Load song background
-    if (this.currentSong.backgroundUrl && this.currentSong.backgroundUrl !== "no-media") {
+    if (this.currentSong.backgroundUrl) {
       const bgImg = new Image();
       bgImg.onload = () => {
         this.backgroundSprite.ctx.drawImage(bgImg, 0, 0, 240, 140);

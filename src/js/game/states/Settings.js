@@ -110,7 +110,7 @@ class Settings {
 
     // Audio Engine
     const audioEngineOptions = [
-      { value: 'audiotag', display: __("Audio Tag (Default)||Audio Tag (Predeterminado)") },
+      { value: 'audiotag', display: __("Audio Tag||Audio Tag") },
       { value: 'webaudio', display: __("WebAudio (Experimental)||WebAudio (Experimental)") }
     ];
     const currentAudioEngine = Account.settings.audioEngine || 'audiotag';
@@ -305,7 +305,7 @@ class Settings {
     
     // Enable Temperature
     settingsWindow.addSettingItem(
-      __("(Enable Audio Temperature|Activar Temperatura del Audio) (Experimental)"),
+      __("(Enable Audio Temperature|Activar Temperatura del Audio)"),
       [__("(Yes|Sí)"), __("(No|No)")], 
       Account.settings.enableTemperature ? 0 : 1,
       index => {

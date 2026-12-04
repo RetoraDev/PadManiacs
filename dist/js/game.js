@@ -5,7 +5,7 @@
  * 
  * Source: https://github.com/RetoraDev/PadManiacs
  * Version: v1.3.0
- * Build: 12/2/2026, 10:34:46 AM
+ * Build: 12/4/2026, 2:40:16 AM
  * Platform: Web
  * Debug: false
  * Minified: false
@@ -3367,6 +3367,7 @@ const DEFAULT_ACCOUNT = {
   settings: {
     volume: 100,
     sfxVolume: 100,
+    audioEngine: "audiotag",
     autoplay: false,
     language: 0,
     enableMenuMusic: true,
@@ -14208,17 +14209,16 @@ class OffsetAssistant extends Phaser.Sprite {
    * Preloads the assist tick sound and plays the first tick immediately.
    */
   startTickSound() {
-    // Preload the tick sound if not already loaded
     if (!game.cache.checkSoundKey('assist_tick')) {
       console.warn("Tick sound not preloaded!");
       return;
     }
-    
-    // Play first tick immediately
+
+    const now = this.game.time.now;
     this.playTickSound();
-    this.lastTickTime = this.game.time.now;
-    this.nextTickTime = this.lastTickTime;
-    this.tickTimes.push(this.lastTickTime);
+    this.lastTickTime = now;
+    this.tickTimes.push(now);
+    this.nextTickTime = now + this.tickInterval;
   }
 
   /**
@@ -14226,20 +14226,20 @@ class OffsetAssistant extends Phaser.Sprite {
    */
   updateTickSound() {
     if (this.destroyed) return;
-    
+
     const currentTime = this.game.time.now;
-    
-    // Check if it's time for the next tick
-    if (currentTime >= this.nextTickTime) {
+    let guard = 0;
+    while (currentTime >= this.nextTickTime && guard < 4) {
       this.playTickSound();
-      this.lastTickTime = currentTime;
-      this.nextTickTime = currentTime + this.tickInterval;
-      this.tickTimes.push(currentTime);
-      // Keep only recent tick timestamps so lookups stay cheap
-      if (this.tickTimes.length > this.maxTaps + 4) {
-        this.tickTimes.shift();
-      }
+      this.tickTimes.push(this.nextTickTime);
+      this.lastTickTime = this.nextTickTime;
+      this.nextTickTime += this.tickInterval;
+      guard++;
     }
+    if (guard >= 4 && currentTime >= this.nextTickTime) {
+      this.nextTickTime = currentTime + this.tickInterval;
+    }
+    while (this.tickTimes.length > this.maxTaps + 4) this.tickTimes.shift();
   }
 
   /**
@@ -14423,29 +14423,23 @@ class OffsetAssistant extends Phaser.Sprite {
    * cleans up, and returns to the settings menu.
    */
   exit() {
-    // Calculate final offset as the median of recent measurements
     let finalOffset = 0;
-    
+
     if (this.calculatedOffsets.length > 0) {
       finalOffset = Math.round(this.median(this.calculatedOffsets) / this.snapMs) * this.snapMs;
     } else if (this.taps.length > 0) {
-      // Fallback: read the value currently displayed
       const currentOffset = this.parseOffsetText();
       if (currentOffset !== null) finalOffset = currentOffset;
     }
-    
+
     finalOffset = Phaser.Math.clamp(finalOffset, -this.maxOffset, this.maxOffset);
-    
+    if (Math.abs(finalOffset) < this.deadZoneMs) finalOffset = 0;
+
     Account.settings.userOffset = finalOffset;
     saveAccount();
-    
-    // Show confirmation
+
     notifications.show(`Offset set to ${finalOffset}ms`);
-    
-    // Resume background music
     this.resumeBackgroundMusic();
-    
-    // Return to settings menu
     this.destroy();
     game.state.getCurrentState().menu();
   }
@@ -18047,7 +18041,7 @@ class ScreenRecorder {
 
   /**
    * Starts recording the game canvas, optionally adding audio to the stream.
-   * @param {HTMLAudioElement} [audioElement] - Audio element to record along with the video
+   * @param {HTMLAudioElement|MediaStream|Object} [audioElement] - Audio element, MediaStream, or WebAudio source
    * @param {number} [audioDelay=0] - Delay in milliseconds applied to audio capture
    */
   async start(audioElement = null, audioDelay = 0) {
@@ -18298,56 +18292,46 @@ class ScreenRecorder {
 
   // Add audio to the stream
   /**
-   * Attaches audio tracks to the recording stream from the audio element or microphone.
-   * @param {HTMLAudioElement} [audioElement] - Audio element to capture
+   * Adds audio tracks from an element, MediaStream, or microphone into the recording stream.
+   * @param {HTMLAudioElement|MediaStream|Object} [audioElement] - Audio element, MediaStream, or WebAudio source
    * @param {number} [audioDelay=0] - Delay in milliseconds applied before capture
    * @returns {Promise<boolean>} Whether audio was successfully added
    */
   async addAudioToStream(audioElement = null, audioDelay = 0) {
     try {
-      if (audioElement && audioElement.src) {
-        // Apply audio delay if specified
-        if (audioDelay > 0) {
-          console.log(`Applying audio delay: ${audioDelay}ms`);
-          
-          // Create a delay by setting currentTime back
-          if (audioElement.currentTime > 0) {
-            audioElement.currentTime = Math.max(0, audioElement.currentTime - (audioDelay / 1000));
-          }
-          
-          // Wait for the delay period
-          await new Promise(resolve => setTimeout(resolve, audioDelay));
-        }
-        
-        // Ensure audio element is playing and has a valid source
-        if (audioElement.paused) {
-          console.warn('Audio element is paused, attempting to play it');
-          try {
-            await audioElement.play();
-          } catch (playError) {
-            console.warn('Could not play audio element:', playError);
-          }
-        }
-        
-        // Check if captureStream is supported for this audio element
-        if (audioElement.captureStream) {
-          const audioStream = audioElement.captureStream();
-          
-          // Wait a bit for the stream to initialize
-          await new Promise(resolve => setTimeout(resolve, 100));
-          
-          if (audioStream && audioStream.getAudioTracks().length > 0) {
-            audioStream.getAudioTracks().forEach(track => {
-              console.log('Adding audio track:', track);
-              this.stream.addTrack(track);
-            });
-            console.log('Game audio added to recording');
+      if (audioElement) {
+        if (typeof MediaStream !== 'undefined' && audioElement instanceof MediaStream) {
+          const tracks = audioElement.getAudioTracks();
+          if (tracks.length > 0) {
+            tracks.forEach(track => this.stream.addTrack(track));
             return true;
-          } else {
-            console.warn('Audio stream has no audio tracks');
           }
-        } else {
-          console.warn('Audio element does not support captureStream');
+        }
+
+        if (audioElement && typeof audioElement === 'object' && typeof audioElement.getAudioTracks === 'function') {
+          const tracks = audioElement.getAudioTracks();
+          if (tracks.length > 0) {
+            tracks.forEach(track => this.stream.addTrack(track));
+            return true;
+          }
+        }
+
+        if (audioElement.src) {
+          if (typeof audioElement.paused !== 'undefined' && audioElement.paused && audioElement.play) {
+            try { await audioElement.play(); } catch (playError) { console.warn('Could not play audio element:', playError); }
+          }
+          if (audioElement.captureStream) {
+            const audioStream = audioElement.captureStream();
+            await new Promise(resolve => setTimeout(resolve, 100));
+            if (audioStream && audioStream.getAudioTracks().length > 0) {
+              audioStream.getAudioTracks().forEach(track => this.stream.addTrack(track));
+              console.log('Game audio added to recording');
+              return true;
+            }
+            console.warn('Audio stream has no audio tracks');
+          } else {
+            console.warn('Audio element does not support captureStream');
+          }
         }
       }
       
@@ -21960,7 +21944,7 @@ class OnScreenKeyboard extends Phaser.Sprite {
     this.onDown.dispatch(key, input);
     
     if (key) {
-      if (!this.handleAction(key)) {
+      if (!this.handleAction(key.action)) {
         this.sendInput(key, input);
       }
     } else {
@@ -22602,6 +22586,20 @@ class AudioVisualizer extends Visualizer {
    */
   setupAudioAnalysis() {
     try {
+      const webAudio = this.scene && this.scene.isWebAudio && this.scene.isWebAudio();
+      if (webAudio) {
+        this.audioContext = this.scene.audioCtx || (this.scene.ensurePlayAudioContext && this.scene.ensurePlayAudioContext());
+        this.analyser = this.audioContext.createAnalyser();
+        this.analyser.fftSize = 64;
+        this.analyser.maxDecibels = -10;
+        this.analyser.smoothingTimeConstant = 0.1;
+        this.bufferLength = this.analyser.frequencyBinCount;
+        this.dataArray = new Uint8Array(this.bufferLength);
+        if (this.scene.audioGain) this.scene.audioGain.connect(this.analyser);
+        this._ownsAudioContext = false;
+        return;
+      }
+
       this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
       this.analyser = this.audioContext.createAnalyser();
       this.analyser.fftSize = 64;
@@ -22610,15 +22608,14 @@ class AudioVisualizer extends Visualizer {
       this.bufferLength = this.analyser.frequencyBinCount;
       this.dataArray = new Uint8Array(this.bufferLength);
 
-      // Connect to game audio if available
       if (this.scene.audio) {
         const source = this.audioContext.createMediaElementSource(this.scene.audio);
         source.connect(this.analyser);
         this.analyser.connect(this.audioContext.destination);
       }
+      this._ownsAudioContext = true;
     } catch (error) {
       console.warn('Audio visualizer not supported:', error);
-      /** @type {boolean} Whether the visualizer is running and drawing */
       this.active = false;
     }
   }
@@ -22656,8 +22653,12 @@ class AudioVisualizer extends Visualizer {
    */
   destroy() {
     super.destroy();
-    if (this.audioContext) {
-      this.audioContext.close();
+    if (this.analyser) {
+      try { this.analyser.disconnect(); } catch (e) {}
+      this.analyser = null;
+    }
+    if (this._ownsAudioContext && this.audioContext && this.audioContext.state !== 'closed') {
+      try { this.audioContext.close(); } catch (e) {}
     }
   }
 }
@@ -22829,7 +22830,7 @@ class BPMVisualizer extends Visualizer {
  */
 class FullScreenAudioVisualizer {
   constructor(audioElement, options = {}) {
-    /** @type {HTMLAudioElement} The audio element being analyzed */
+    /** @type {HTMLAudioElement|Object|null} The audio element or WebAudio source config */
     this.audioElement = audioElement;
     /** @type {Object} Visualization configuration options */
     this.options = {
@@ -22841,7 +22842,9 @@ class FullScreenAudioVisualizer {
       smoothing: 0.8,
       alpha: 1,
       fftSize: 256,
-      visualizationType: 'circular', // 'bars', 'waveform', 'circular', 'symmetrical'
+      visualizationType: 'circular',
+      webAudioGain: null,
+      webAudioContext: null,
       ...options
     };
     
@@ -22857,19 +22860,17 @@ class FullScreenAudioVisualizer {
     this.frequencyData = null;
     /** @type {boolean} Whether the visualizer is active and analyzing */
     this.isActive = false;
+    /** @type {boolean} Whether this instance owns the AudioContext */
+    this._ownsAudioContext = false;
     
     this.setupAudioAnalysis();
   }
 
-  /**
-   * Creates the audio context and analyser, then connects the audio element source.
-   */
   setupAudioAnalysis() {
     try {
-      // Create audio context if not already created
       if (!this.audioContext) {
-        /** @type {AudioContext} Web Audio context driving the analyser */
-        this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        this.audioContext = this.options.webAudioContext || new (window.AudioContext || window.webkitAudioContext)();
+        this._ownsAudioContext = !this.options.webAudioContext;
       }
       
       this.analyser = this.audioContext.createAnalyser();
@@ -22882,49 +22883,39 @@ class FullScreenAudioVisualizer {
       this.dataArray = new Uint8Array(this.bufferLength);
       this.frequencyData = new Uint8Array(this.bufferLength);
       
-      // Connect audio element to analyser
-      if (this.audioElement) {
+      if (this.options.webAudioGain && this.options.webAudioGain.connect) {
+        try { this.options.webAudioGain.connect(this.analyser); } catch (e) {}
+        this.isActive = true;
+      } else if (this.audioElement) {
         this.connectAudioSource();
+        this.isActive = true;
+      } else {
+        this.isActive = true;
       }
-      
-      this.isActive = true;
-      
     } catch (error) {
       console.warn('FullScreenAudioVisualizer: Audio analysis not supported:', error);
       this.isActive = false;
     }
   }
 
-  /**
-   * Connects or reconnects the audio element to the analyser node.
-   */
   connectAudioSource() {
     if (!this.audioElement || !this.analyser) return;
     
     try {
-      // Disconnect existing source if any
       if (this.source) {
-        this.source.disconnect();
+        try { this.source.disconnect(); } catch (e) {}
       }
-      
-      // Create new source and connect
-      /** @type {MediaElementAudioSourceNode} Audio source node linked to the audio element */
       this.source = this.audioContext.createMediaElementSource(this.audioElement);
       this.source.connect(this.analyser);
       this.analyser.connect(this.audioContext.destination);
-      
     } catch (error) {
       console.warn('FullScreenAudioVisualizer: Could not connect audio source:', error);
     }
   }
 
-  /**
-   * Swaps in a new audio element and reconnects it to the analyser.
-   * @param {HTMLAudioElement} audioElement - The new audio element
-   */
   setAudioSource(audioElement) {
     this.audioElement = audioElement;
-    if (this.isActive) {
+    if (this.isActive && audioElement) {
       this.connectAudioSource();
     }
   }
@@ -23199,29 +23190,16 @@ class FullScreenAudioVisualizer {
    */
   destroy() {
     this.isActive = false;
-    
-    // Disconnect audio nodes
     if (this.source) {
-      this.source.disconnect();
+      try { this.source.disconnect(); } catch (e) {}
     }
-    
     if (this.analyser) {
-      this.analyser.disconnect();
+      try { this.analyser.disconnect(); } catch (e) {}
     }
-    
-    // Close audio context
-    if (this.audioContext && this.audioContext.state !== 'closed') {
-      this.audioContext.close().catch(error => {
-        console.warn('Error closing audio context:', error);
-      });
+    if (this._ownsAudioContext && this.audioContext && this.audioContext.state !== 'closed') {
+      this.audioContext.close().catch(() => {});
     }
-    
-    // Remove graphics
-    if (this.graphics) {
-      this.graphics.destroy();
-    }
-    
-    // Clean up references
+    if (this.graphics) this.graphics.destroy();
     this.audioElement = null;
     this.analyser = null;
     this.source = null;
@@ -23303,10 +23281,10 @@ class SMFile {
       stops: [],
       notes: {},
       backgrounds: [],
-      banner: 'no-media',
+      banner: '',
       bannerUrl: '',
       difficulties: [],
-      background: 'no-media',
+      background: '',
       backgroundUrl: '',
       cdtitle: '',
       cdtitleUrl: '',
@@ -23815,9 +23793,13 @@ class FileTools {
   static async urlToBase64(url) {
     return new Promise(async (resolve, reject) => {
       try {
-        const dataUrl = await this.urlToDataURL(url);
-        const base64 = this.extractBase64(dataUrl);
-        resolve(base64);
+        if (!!url) {
+          const dataUrl = await this.urlToDataURL(url);
+          const base64 = this.extractBase64(dataUrl);
+          resolve(base64);
+        } else {
+          resolve(null);
+        }
       } catch (error) {
         resolve(null);
         throw new Error(error);
@@ -23862,7 +23844,7 @@ class FileTools {
    * @returns {string} The filename, or empty string if invalid
    */
   static getFilename(url) {
-    if (!url || url === "no-media") return "";
+    if (!url || typeof url !== "string") return "";
     const parts = url.split(/[\\/]/);
     return parts[parts.length - 1] || "";
   }
@@ -23873,7 +23855,7 @@ class FileTools {
    * @returns {string} The directory path, or empty string if invalid
    */
   static getDirectory(url) {
-    if (!url || url === "no-media") return "";
+    if (!url || typeof url !== "string") return "";
     const parts = url.split('/');
     parts.pop();
     return parts.join('/');
@@ -23885,7 +23867,7 @@ class FileTools {
    * @returns {string} The extension without the dot, or empty string if invalid
    */
   static getExtension(url) {
-    if (!url || url === "no-media") return "";
+    if (!url || typeof url !== "string") return "";
     const parts = url.split('.');
     return parts[parts.length - 1] || "";
   }
@@ -24967,16 +24949,9 @@ class Boot {
     if (currentVersion >= 1.2) {
       Account.settings.enableMouse = true;
       game.input.mouse.enabled = true;
-    }
-    
-    if (currentVersion >= 1.3) {
-      // AVI bgvideo decode settings (added in 1.3)
-      if (!Account.settings.aviSettings) {
-        Account.settings.aviSettings = { ...DEFAULT_ACCOUNT.settings.aviSettings };
-      } else {
-        if (typeof Account.settings.aviSettings.useSystemFfmpeg === 'undefined') {
-          Account.settings.aviSettings.useSystemFfmpeg = false;
-        }
+      
+      if (typeof Account.settings.language === 'undefined') {
+        Account.settings.language = 0;
       }
     }
     
@@ -24988,7 +24963,7 @@ class Boot {
       if (typeof Account.settings.aviSettings.useSystemFfmpeg === 'undefined') {
         Account.settings.aviSettings.useSystemFfmpeg = false;
       }
-    } else if (oldVersion >= 1.3 && oldVersion < 1.4) {
+    } else if (oldVersion >= 1.3) {
       if (!Account.settings.aviSettings) {
         Account.settings.aviSettings = { ...DEFAULT_ACCOUNT.settings.aviSettings };
       }
@@ -24997,6 +24972,9 @@ class Boot {
       }
       if (typeof Account.settings.touch === 'undefined') {
         Account.settings.touch = DEFAULT_ACCOUNT.settings.touch;
+      }
+      if (typeof Account.settings.audioEngine === 'undefined') {
+        Account.settings.audioEngine = 'audiotag';
       }
     }
     
@@ -28072,9 +28050,23 @@ class Settings {
       value => {
         Account.settings.sfxVolume = value;
         saveAccount();
-        if (backgroundMusic && backgroundMusic.audio) {
-          backgroundMusic.audio.volume = value / 100;
-        }
+      }
+    );
+
+    // Audio Engine
+    const audioEngineOptions = [
+      { value: 'audiotag', display: __("Audio Tag||Audio Tag") },
+      { value: 'webaudio', display: __("WebAudio (Experimental)||WebAudio (Experimental)") }
+    ];
+    const currentAudioEngine = Account.settings.audioEngine || 'audiotag';
+    const currentAudioEngineIndex = Math.max(0, audioEngineOptions.findIndex(opt => opt.value === currentAudioEngine));
+    settingsWindow.addSettingItem(
+      __("(Audio Engine|Motor de Audio)"),
+      audioEngineOptions.map(opt => opt.display),
+      currentAudioEngineIndex,
+      index => {
+        Account.settings.audioEngine = audioEngineOptions[index].value;
+        saveAccount();
       }
     );
 
@@ -28258,7 +28250,7 @@ class Settings {
     
     // Enable Temperature
     settingsWindow.addSettingItem(
-      __("(Enable Audio Temperature|Activar Temperatura del Audio) (Experimental)"),
+      __("(Enable Audio Temperature|Activar Temperatura del Audio)"),
       [__("(Yes|Sí)"), __("(No|No)")], 
       Account.settings.enableTemperature ? 0 : 1,
       index => {
@@ -32067,7 +32059,7 @@ class SongStats {
     this.futuristicLines = new FuturisticLines();
     
     const chart = this.song.chart;
-    if (chart.backgroundUrl && chart.backgroundUrl !== "no-media") {
+    if (chart.backgroundUrl) {
       const img = new Image();
       img.onload = () => {
         if (this.isDestroyed) return;
@@ -32283,7 +32275,7 @@ class SongStats {
     this.tabContent.addChild(banner);
     
     const chart = this.song.chart;
-    if (chart.bannerUrl && chart.bannerUrl !== "no-media") {
+    if (chart.bannerUrl) {
       const img = new Image();
       img.onload = () => {
         if (this.isDestroyed) return;
@@ -35104,6 +35096,24 @@ class Play {
     this.metronome = null;
     /** @type {?ScreenRecorder} Recorder capturing the playthrough */
     this.gameRecorder = null;
+    /** @type {string} Audio engine: 'audiotag' or 'webaudio' */
+    this.audioEngine = (Account.settings.audioEngine || 'audiotag').toLowerCase();
+    /** @type {AudioContext|null} WebAudio context for gameplay playback */
+    this.audioCtx = null;
+    /** @type {AudioBuffer|null} Decoded WebAudio buffer */
+    this.audioBuffer = null;
+    /** @type {AudioBufferSourceNode|null} Active WebAudio source */
+    this.audioSource = null;
+    /** @type {GainNode|null} Master gain for WebAudio playback */
+    this.audioGain = null;
+    /** @type {MediaStreamAudioDestinationNode|null} Stream destination for recording WebAudio */
+    this.audioStreamDest = null;
+    /** @type {number} AudioContext time when WebAudio playback started */
+    this.audioStartedAtCtx = 0;
+    /** @type {number} Buffer offset (seconds) when WebAudio playback started */
+    this.audioStartedOffset = 0;
+    /** @type {boolean} Whether WebAudio playback is currently active */
+    this.audioWebPlaying = false;
     /** @type {boolean} Whether this is an editor playtest run */
     this.playtestMode = playtestMode;
     /** @type {boolean} Whether the full combo overlay animation has started */
@@ -35206,9 +35216,12 @@ class Play {
     this.visibilityChangeListener = () => {
       if (document.hidden) {
         if (!this.isPaused) this.pause();
-        this.audio.volume = 0;
+        if (this.isWebAudio() && this.audioGain) this.audioGain.gain.value = 0;
+        else if (this.audio) this.audio.volume = 0;
       } else {
-        this.audio.volume = Account.settings.volume / 100;
+        const vol = (Account.settings.volume || 0) / 100;
+        if (this.isWebAudio() && this.audioGain) this.audioGain.gain.value = vol;
+        else if (this.audio) this.audio.volume = vol;
       }
     };
     
@@ -35381,11 +35394,22 @@ class Play {
    * Creates and loads the audio element, then builds the audio visualizer.
    * @returns {Promise<string|undefined>} Resolves when the audio can play
    */
-  setupAudio() {
+  async setupAudio() {
+    if (this.isWebAudio()) {
+      try {
+        await this.setupWebAudio();
+        this.createVisualizer();
+        this.setupSongTemperature();
+        return;
+      } catch (e) {
+        console.warn('WebAudio setup failed, falling back to Audio Tag:', e);
+        this.audioEngine = 'audiotag';
+      }
+    }
+
     return new Promise(resolve => {
-      // Create audio element and wait for it to load
       /** @type {HTMLAudioElement} Audio element used for the song playback */
-      this.audio = this.audio || document.createElement("audio");
+      this.audio = document.createElement("audio");
       this.audio.volume = Account.settings.volume / 100;
       this.audio.currentTime = 0;
       this.audio.src = this.song.chart.audioUrl;
@@ -35397,13 +35421,107 @@ class Play {
         resolve('error');
         this.audio.onerror = null;
       };
-      
-      // Create visualizer after audio initialized since some visualizers spect the audio to exist
+
       this.createVisualizer();
-      
-      // Setup song temperature change detection
       this.setupSongTemperature();
     });
+  }
+
+  isWebAudio() {
+    return this.audioEngine === 'webaudio';
+  }
+
+  ensurePlayAudioContext() {
+    if (window._playAudioCtx && window._playAudioCtx.state !== 'closed') {
+      this.audioCtx = window._playAudioCtx;
+      return this.audioCtx;
+    }
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    this.audioCtx = new Ctx();
+    window._playAudioCtx = this.audioCtx;
+    return this.audioCtx;
+  }
+
+  async setupWebAudio() {
+    const ctx = this.ensurePlayAudioContext();
+    if (ctx.state === 'suspended') {
+      try { await ctx.resume(); } catch (e) {}
+    }
+    if (!this.audioGain) {
+      this.audioGain = ctx.createGain();
+      this.audioGain.connect(ctx.destination);
+    }
+    this.audioGain.gain.value = (Account.settings.volume || 0) / 100;
+    if (!this.audioStreamDest && ctx.createMediaStreamDestination) {
+      try {
+        this.audioStreamDest = ctx.createMediaStreamDestination();
+        this.audioGain.connect(this.audioStreamDest);
+      } catch (e) {
+        this.audioStreamDest = null;
+      }
+    }
+    const url = this.song?.chart?.audioUrl;
+    if (!url) throw new Error('No audio URL');
+    const cache = window._playAudioBufferCache || (window._playAudioBufferCache = { key: null, buffer: null });
+    if (cache.key === url && cache.buffer) {
+      this.audioBuffer = cache.buffer;
+    } else {
+      const response = await fetch(url);
+      const arrayBuffer = await response.arrayBuffer();
+      this.audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
+      cache.key = url;
+      cache.buffer = this.audioBuffer;
+    }
+    this.audio = null;
+  }
+
+  getAudioPlaybackTime() {
+    if (this.isWebAudio() && this.audioBuffer) {
+      if (this.audioWebPlaying && this.audioCtx) {
+        return Math.max(0, this.audioStartedOffset + (this.audioCtx.currentTime - this.audioStartedAtCtx));
+      }
+      return Math.max(0, this.pausedAudioTime || 0);
+    }
+    return this.audio ? (this.audio.currentTime || 0) : 0;
+  }
+
+  stopWebAudioSource() {
+    if (this.audioSource) {
+      try { this.audioSource.onended = null; this.audioSource.stop(); } catch (e) {}
+      try { this.audioSource.disconnect(); } catch (e) {}
+      this.audioSource = null;
+    }
+    this.audioWebPlaying = false;
+  }
+
+  startWebAudioPlayback(offsetSeconds = 0) {
+    if (!this.isWebAudio() || !this.audioBuffer) return false;
+    const ctx = this.ensurePlayAudioContext();
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    this.stopWebAudioSource();
+    const offset = Math.max(0, Math.min(offsetSeconds, this.audioBuffer.duration));
+    const source = ctx.createBufferSource();
+    source.buffer = this.audioBuffer;
+    source.connect(this.audioGain || ctx.destination);
+    source.onended = () => {
+      if (this.audioSource === source) {
+        this.audioSource = null;
+        this.audioWebPlaying = false;
+        if (this.started && !this.isPaused) this.songEnd();
+      }
+    };
+    this.audioSource = source;
+    this.audioStartedAtCtx = ctx.currentTime;
+    this.audioStartedOffset = offset;
+    this.audioWebPlaying = true;
+    try {
+      source.start(0, offset);
+      return true;
+    } catch (e) {
+      this.audioSource = null;
+      this.audioWebPlaying = false;
+      return false;
+    }
   }
   
   /**
@@ -35413,6 +35531,8 @@ class Play {
    */
   preloadBackground(background) {
     return new Promise((resolve, reject) => {
+      if (this.shootingDown) reject();
+      
       const { url, type } = background;
       const element = type == "video" ? document.createElement("video") : document.createElement("img");
       
@@ -35587,17 +35707,27 @@ class Play {
   /**
    * Wires the audio temperature meter to the HUD flash effects.
    */
+  getAudioAnalyserSource() {
+    if (this.isWebAudio()) {
+      return {
+        context: this.audioCtx || this.ensurePlayAudioContext(),
+        getOutputNode: () => this.audioGain
+      };
+    }
+    return this.audio;
+  }
+
   setupSongTemperature() {
-    const meter = new AudioTemperatureMeter(this, this.audio, this.song.chart);
-    
+    const meter = new AudioTemperatureMeter(this, this.getAudioAnalyserSource(), this.song.chart);
+
     meter.onHighTemperature.add(() => {
       this.startHudFlash();
     });
-    
+
     meter.onLowTemperature.add(() => {
       this.stopHudFlash();
     });
-    
+
     /** @type {AudioTemperatureMeter} Meter tracking the song's audio temperature */
     this.temperature = meter;
   }
@@ -35637,7 +35767,7 @@ class Play {
    */
   setInitialBackground() {
     // Set initial background
-    if (this.song.chart.backgroundUrl && this.song.chart.backgroundUrl !== "no-media") {
+    if (this.song.chart.backgroundUrl) {
       this.loadBackgroundImage(this.song.chart.background, this.song.chart.backgroundUrl);
     } else {
       this.clearBackground();
@@ -35650,29 +35780,41 @@ class Play {
   songStart() {
     this.setInitialBackground();
     
-    const FIXED_DELAY = this.FIXED_DELAY; 
-    // Positive userOffset means the audio output is delayed, so we give it more
-    // lead-in. Never let the pre-roll delay collapse to zero or go negative, or
-    // the audio would be scheduled in the past and every note would start overdue.
-    const DELAY = Math.max(0, FIXED_DELAY + this.userOffset);
-    
+    const FIXED_DELAY = this.FIXED_DELAY;
+    const DELAY = FIXED_DELAY;
+
     this.showSongInfo();
-    
+
     const chartOffset = this.song.chart.offset || 0;
-    
-    this.startTime = game.time.now + DELAY - chartOffset * 1000;
+    this.audioStartWall = game.time.now + DELAY;
+    // Keep pre-roll and audio-based chart time on the same formula:
+    // chartNow = audioPos + chartOffset - userOffset
+    this.startTime = this.audioStartWall - chartOffset * 1000 + this.userOffset;
     
     game.time.events.add(Math.max(0, DELAY / 2), () => this.checkModifiersScreenButton());
     
     game.time.events.add(DELAY, () => {
-      this.audio?.play();
+      if (this.isWebAudio()) {
+        this.startWebAudioPlayback(0);
+      } else {
+        this.audio?.play();
+      }
       this.started = true;
-      if (window.recordNextGame) game.recorder.start(this.audio, 0);
+      if (window.recordNextGame) {
+        const recSource = this.isWebAudio() ? (this.audioStreamDest ? this.audioStreamDest.stream : null) : this.audio;
+        if (game.recorder.start.length >= 2) {
+          game.recorder.start(recSource, 0);
+        } else {
+          game.recorder.start(recSource);
+        }
+      }
       this.showHud();
       this.checkModifiersScreenButton();
     });
     
-    this.audioEndListener = this.audio.addEventListener("ended", () => this.songEnd(), { once: true });
+    if (!this.isWebAudio() && this.audio) {
+      this.audioEndListener = this.audio.addEventListener("ended", () => this.songEnd(), { once: true });
+    }
   }
   
   /**
@@ -36021,13 +36163,53 @@ class Play {
    */
   drawFallbackBackground() {
     if (this.shootingDown) return;
-    
-    // Use default song bg as fallback
-    const element = this.preloadedBackgroundElements[this.song.chart.background];
-    
-    if (element && !element.__errored) {
-      this.drawBackground(element);
-    } else {
+
+    const chart = this.song && this.song.chart ? this.song.chart : {};
+    const bgFile = chart.background;
+    const bgUrl = chart.backgroundUrl;
+
+    try {
+      if (bgFile && bgUrl) {
+        const element = this.preloadedBackgroundElements[bgFile];
+        if (element && !element.__errored) {
+          try {
+            this.backgroundSprite.ctx.drawImage(element, 0, 0, 240, 140);
+            this.backgroundSprite.dirty();
+            this.backgroundSprite.alpha = Account.settings.backgroundOpacity;
+            this.backgroundGradient.visible = true;
+            return;
+          } catch (e) {
+            console.warn('[Play] Fallback background draw failed:', e);
+          }
+        }
+  
+        // Try loading chart background directly if not preloaded/errored
+        if (!element || element.__errored) {
+          const img = document.createElement('img');
+          img.__type = 'image';
+          img.__url = bgUrl;
+          img.onload = () => {
+            if (this.shootingDown) return;
+            img.__errored = false;
+            this.preloadedBackgroundElements[bgFile] = img;
+            this.backgroundSprite.ctx.drawImage(img, 0, 0, 240, 140);
+            this.backgroundSprite.dirty();
+            this.backgroundSprite.alpha = Account.settings.backgroundOpacity;
+            this.backgroundGradient.visible = true;
+          };
+          img.onerror = () => {
+            img.__errored = true;
+            this.preloadedBackgroundElements[bgFile] = img;
+            if (!this.shootingDown) this.clearBackground();
+          };
+          img.src = bgUrl;
+          return;
+        }
+      }
+  
+      this.clearBackground();
+    } catch (err) {
+      console.warn('[Play] Could not draw fallback background: ', err);
       this.clearBackground();
     }
   }
@@ -36048,7 +36230,7 @@ class Play {
    * @param {string} url - URL of the background image
    */
   loadBackgroundImage(filename, url) {
-    if (filename == 'undefined' || !filename || !url) return;
+    if (this.shootingDown || filename == 'undefined' || !filename || !url) return;
     
     // Pause any existing video
     if (this.video) {
@@ -36104,7 +36286,7 @@ class Play {
    * @param {Function} [onerrorCallback] - Called if the video fails to load
    */
   loadBackgroundVideo(filename, url, onloadCallback, onerrorCallback) {
-    if (filename == 'undefined' || !filename || !url) {
+    if (this.shootingDown || filename == 'undefined' || !filename || !url) {
       onerrorCallback?.();
       return;
     }
@@ -36196,6 +36378,8 @@ class Play {
    * @param {Object} bg - The background descriptor from the chart
    */
   applyBackground(bg) {
+    if (this.shootingDown) return;
+    
     if (bg.file == '-nosongbg-') {
       this.clearBackground();
       this.currentBackground = bg;
@@ -36269,7 +36453,7 @@ class Play {
     // Handle effect (bg.effect)
     // StepMania effects: 0=none, 1=stretch, 2=scroll, 3=...
     if (bg.effect && bg.effect > 0) {
-      // Commented, the existing implementation is poor and doesn't handle them correctly
+      // TODO: The existing implementation is poor and doesn't handle them correctly, commented for now
       // this.applySingleBgEffect(bg);
     }
   }
@@ -36540,9 +36724,10 @@ class Play {
     if (this.isPaused) return;
     this.isPaused = true;
     this.pauseStartTime = game.time.now;
-    this.pausedAudioTime = this.audio ? this.audio.currentTime : 0;
+    this.pausedAudioTime = this.getAudioPlaybackTime();
     try { if (game.onPause) game.onPause.dispatch(this.song, this.difficultyIndex); } catch (e) {}
-    this.audio?.pause();
+    if (this.isWebAudio()) this.stopWebAudioSource();
+    else this.audio?.pause();
     this.video?.pause();
     this.showPauseMenu();
   }
@@ -36555,7 +36740,8 @@ class Play {
     this.totalPausedDuration += game.time.now - this.pauseStartTime;
     try { if (game.onResume) game.onResume.dispatch(this.song, this.difficultyIndex); } catch (e) {}
     this.video?.play();
-    this.audio?.play();
+    if (this.isWebAudio()) this.startWebAudioPlayback(this.pausedAudioTime || 0);
+    else this.audio?.play();
     this.hidePauseMenu();
   }
   
@@ -36637,42 +36823,32 @@ class Play {
   }
   
   /**
-   * Returns the current play time in seconds and beats, accounting for pauses.
+   * Returns the current playback position in seconds and beats.
    *
-   * Once the song is running the position is read from the audio element's own
-   * playback clock rather than the wall clock. The audio clock is the only
-   * source that reflects what the player actually hears, so it stays in sync
-   * across devices (including Bluetooth headphones whose output lags by a
-   * variable amount) instead of drifting against a fixed timer.
-   *
-   * The configured output latency is subtracted because it is the delay between
-   * the audio clock position and the sound reaching the ears; the user offset is
-   * then subtracted as a residual (positive offset = audio arrives late, so the
-   * visuals wait for it).
+   * Once the song is running the position is read from the audio clock rather
+   * than the wall clock, so it stays in sync with what is actually heard.
+   * userOffset is subtracted (positive = audio arrives late, so visuals wait).
    *
    * @returns {Object} Object with numeric "now" and "beat" fields
    */
   getCurrentTime() {
     const chartOffset = this.song.chart.offset || 0;
     let elapsed;
-    
-    if (this.started && this.audio && !isNaN(this.audio.currentTime)) {
-      // Real audio position in milliseconds, using the paused snapshot while paused
-      const audioMs = this.isPaused ? this.pausedAudioTime * 1000 : this.audio.currentTime * 1000;
-      
-      // Latency + user offset, both subtract because positive means "audio arrives late"
-      elapsed = audioMs
-        + chartOffset * 1000
-        - this.userOffset;
+    const audioTime = this.getAudioPlaybackTime();
+    const hasAudio = this.isWebAudio() ? !!this.audioBuffer : !!(this.audio && !isNaN(this.audio.currentTime));
+    const webAudioReady = !this.isWebAudio() || this.audioWebPlaying || this.isPaused;
+
+    if (this.started && hasAudio && webAudioReady) {
+      const audioMs = (this.isPaused ? this.pausedAudioTime : audioTime) * 1000;
+      elapsed = audioMs + chartOffset * 1000 - this.userOffset;
     } else {
-      // Pre-roll (before the audio starts): keep the wall-clock countdown
       if (this.isPaused) {
         elapsed = this.pauseStartTime - this.startTime - this.totalPausedDuration;
       } else {
         elapsed = game.time.now - this.startTime - this.totalPausedDuration;
       }
     }
-    
+
     return {
       now: elapsed / 1000,
       beat: this.secToBeat(elapsed / 1000)
@@ -36841,11 +37017,17 @@ class Play {
       this._bgEffectTimer = null;
     }
     
-    this.audio.removeEventListener("ended", this.audioEndListener);
+    if (this.audio && this.audioEndListener) {
+      this.audio.removeEventListener("ended", this.audioEndListener);
+    }
     window.removeEventListener("visibilitychange", this.visibilityChangeListener);
-    this.audio.pause();
-    this.audio.onload = null;
-    this.audio.onerror = null;
+    this.stopWebAudioSource();
+    if (this.audio) {
+      try { this.audio.pause(); } catch (e) {}
+      this.audio.onload = null;
+      this.audio.onerror = null;
+      this.audio = null;
+    }
     
     if (this.video) {
       this.video.pause();
@@ -38697,7 +38879,7 @@ class Jukebox {
     this.bannerSprite.ctx.clearRect(0, 0, 96, 32);
     this.bannerSprite.dirty();
     
-    if (song.bannerUrl && song.bannerUrl !== "no-media") {
+    if (song.bannerUrl) {
       const bannerImg = new Image();
       bannerImg.onload = () => {
         this.bannerSprite.ctx.drawImage(bannerImg, 0, 0, 96, 32);
@@ -38716,7 +38898,7 @@ class Jukebox {
     this.videoElement.src = "";
     
     // Load song background
-    if (this.currentSong.backgroundUrl && this.currentSong.backgroundUrl !== "no-media") {
+    if (this.currentSong.backgroundUrl) {
       const bgImg = new Image();
       bgImg.onload = () => {
         this.backgroundSprite.ctx.drawImage(bgImg, 0, 0, 240, 140);
@@ -39679,13 +39861,13 @@ class Editor {
         artistTranslit: "",
         genre: "",
         credit: "",
-        banner: "no-media",
+        banner: "",
         bannerUrl: "",
-        background: "no-media",
+        background: "",
         backgroundUrl: "",
         lyrics: "",
         lyricsContent: null,
-        cdtitle: "no-media",
+        cdtitle: "",
         cdtitleUrl: "",
         audio: "",
         audioUrl: "",
@@ -39752,7 +39934,7 @@ class Editor {
     this.bannerSprite.ctx.clearRect(0, 0, 96, 32);
     this.bannerSprite.dirty();
       
-    if (url && url !== "no-media") {
+    if (url) {
       const img = new Image();
       img.onload = () => {
         this.bannerSprite.ctx.drawImage(img, 0, 0, 86, 32);
@@ -39818,7 +40000,7 @@ class Editor {
    * @param {string} url - Image URL/blob/data URL.
    */
   loadBgPreviewImage(filename, url) {
-    if (!url || url === "no-media" || filename === "undefined") {
+    if (!url || filename === "undefined") {
       this.clearBackgroundPreview();
       return;
     }
@@ -39847,7 +40029,7 @@ class Editor {
   }
 
   loadBgPreviewVideo(filename, url) {
-    if (!url || url === "no-media" || filename === "undefined") {
+    if (!url || filename === "undefined") {
       this.clearBackgroundPreview();
       return;
     }
@@ -39891,7 +40073,7 @@ class Editor {
 
   applyBgPreview(bg) {
     const file = bg && bg.file;
-    if (!file || file === "-nosongbg-" || file === "no-media") {
+    if (!file || file === "-nosongbg-") {
       this.currentBgPreview = { file: file || "-nosongbg-", type: "image", beat: bg ? bg.beat : 0, activatedAt: 0 };
       this.clearBackgroundPreview();
       return;
@@ -39919,7 +40101,7 @@ class Editor {
     const chart = this.song && this.song.chart;
     if (chart) {
       const baseFile = chart.background;
-      if (baseFile && baseFile !== "no-media") {
+      if (baseFile) {
         active = { file: baseFile, url: chart.backgroundUrl, type: this.isVideoFilename(baseFile) ? "video" : "image", beat: -Infinity };
       } else {
         active = { file: "-nosongbg-", type: "image", beat: -Infinity };
@@ -39940,6 +40122,7 @@ class Editor {
 
     const key = (active.beat != null ? active.beat : -1) + "|" + (active.file || "") + "|" + (active.type || "");
     if (key !== this.currentBgPreviewKey) {
+      console.log(key, '->', this.currentBgPreviewKey);
       this.currentBgPreviewKey = key;
       this.applyBgPreview(active);
     }
@@ -40000,7 +40183,7 @@ class Editor {
    * @param {string} [url] - Image URL to render; a cleared canvas when null.
    */
   updateBackground(url = null) {
-    this.applyBgPreview({ file: (url && url !== "no-media") ? (this.song && this.song.chart ? this.song.chart.background : "background") : "-nosongbg-", url: url, type: "image", beat: -Infinity });
+    this.applyBgPreview({ file: url ? (this.song && this.song.chart ? this.song.chart.background : "background") : "-nosongbg-", url: url, type: "image", beat: -Infinity });
   }
   
   /**
@@ -40332,6 +40515,7 @@ class Editor {
     this.homeOverlay.visible = false;
     this.chartInfoOverlay.visible = false;
     this.bannerSprite.visible = false;
+    this.currentBgPreviewKey = null;
     this.navigationHint.updateHints('editor');
 
     this.chartRenderer.load(this.song, this.currentDifficultyIndex);
@@ -42140,7 +42324,7 @@ class Editor {
       }
 
       if (fileEntry) {
-        this.showLoadingScreen(`Loading ${targetProp} file||Cargando archivo "${targetProp}"`);
+        this.showLoadingScreen(__(`Loading ${targetProp} file||Cargando archivo "${targetProp}"`));
         
         const blob = await fileEntry.async("blob");
 
@@ -42434,9 +42618,9 @@ class Editor {
       await this.ensureFilesLoaded();
       const chart = this.song && this.song.chart ? this.song.chart : {};
       const entries = [];
-      if (this.files.audio && chart.audio && chart.audio !== "no-media") {
+      if (this.files.audio) {
         entries.push({ filename: chart.audio, data: this.files.audio });
-      } else if (chart.audio && chart.audio !== "no-media" && chart.audioUrl) {
+      } else if (chart.audio && chart.audioUrl) {
         entries.push({ filename: chart.audio, data: chart.audioUrl });
       }
       const ok = await this.saveLooseFilesToFolder(entries, this.getExportBaseName());
@@ -42456,14 +42640,14 @@ class Editor {
     const entries = [];
     const seen = new Set();
     const add = (filename, data, isVideo) => {
-      if (!filename || filename === "no-media" || filename === "-nosongbg-") return;
+      if (!filename || filename === "-nosongbg-") return;
       if (videosOnly && !isVideo) return;
       if (seen.has(filename)) return;
       seen.add(filename);
       entries.push({ filename, data });
     };
 
-    if (chart.background && chart.background !== "no-media") {
+    if (chart.background) {
       const name = chart.background;
       const isVideo = this.isVideoFilename(name);
       if (!videosOnly || isVideo) {
@@ -42473,7 +42657,7 @@ class Editor {
 
     if (Array.isArray(chart.backgrounds)) {
       for (const bg of chart.backgrounds) {
-        if (!bg || !bg.file || bg.file === "no-media" || bg.file === "-nosongbg-") continue;
+        if (!bg || !bg.file || bg.file === "-nosongbg-") continue;
         const isVideo = bg.type === "video" || this.isVideoFilename(bg.file);
         if (videosOnly && !isVideo) continue;
         add(bg.file, this.files.extra[bg.file] || bg.url, isVideo);
@@ -42530,7 +42714,7 @@ class Editor {
     }
     
     // Verificar y cargar background si no está cargado
-    if (!this.files.background && this.song.chart.backgroundUrl && this.song.chart.backgroundUrl !== "no-media") {
+    if (!this.files.background && this.song.chart.backgroundUrl) {
       try {
         this.files.background = await this.fetchFileAsBlob(this.song.chart.backgroundUrl);
       } catch (e) {
@@ -42539,7 +42723,7 @@ class Editor {
     }
     
     // Verificar y cargar banner si no está cargado
-    if (!this.files.banner && this.song.chart.bannerUrl && this.song.chart.bannerUrl !== "no-media") {
+    if (!this.files.banner && this.song.chart.bannerUrl) {
       try {
         this.files.banner = await this.fetchFileAsBlob(this.song.chart.bannerUrl);
       } catch (e) {
@@ -42550,7 +42734,7 @@ class Editor {
     // Verificar y cargar archivos extra (BG changes)
     if (this.song.chart.backgrounds) {
       for (const bg of this.song.chart.backgrounds) {
-        if (bg.file && bg.file !== "no-media" && bg.file !== "-nosongbg-" && !this.files.extra[bg.file]) {
+        if (bg.file && bg.file !== "-nosongbg-" && !this.files.extra[bg.file]) {
           try {
             if (bg.url) {
               this.files.extra[bg.file] = await this.fetchFileAsBlob(bg.url);
@@ -42579,15 +42763,15 @@ class Editor {
    */
   async addSongResourcesToZip(songData, zip) {
     // Add main files
-    if (songData.audio !== "no-media" && this.files.audio) {
+    if (songData.audio && this.files.audio) {
       await this.addFileToZip(zip, songData.audio, this.files.audio);
     }
     
-    if (songData.background !== "no-media" && this.files.background) {
+    if (songData.background && this.files.background) {
       await this.addFileToZip(zip, songData.background, this.files.background);
     }
     
-    if (songData.banner !== "no-media" && this.files.banner) {
+    if (songData.banner && this.files.banner) {
       await this.addFileToZip(zip, songData.banner, this.files.banner);
     }
     
@@ -42598,7 +42782,7 @@ class Editor {
     // Add BG change files
     if (songData.backgrounds) {
       for (const bg of songData.backgrounds) {
-        if (bg.file && bg.file !== "no-media" && this.files.extra[bg.file]) {
+        if (bg.file && this.files.extra[bg.file]) {
           await this.addFileToZip(zip, bg.file, this.files.extra[bg.file]);
         }
       }
@@ -43818,9 +44002,9 @@ class Editor {
       
       const updateIconTint = (icon, enabled) => icon.tint = enabled ? 0xffffff : 0x888888;
       
-      updateIconTint(this.audioIcon, this.files.audio);
-      updateIconTint(this.bgIcon, this.files.background && this.files.background !== "");
-      updateIconTint(this.bnIcon, this.files.banner && this.files.banner !== "");
+      updateIconTint(this.audioIcon, !!this.files.audio);
+      updateIconTint(this.bgIcon, !!this.files.background)
+      updateIconTint(this.bnIcon, !!this.files.banner);
       updateIconTint(this.lrcIcon, this.files.lyrics && this.files.lyrics.length);
       updateIconTint(this.extraIcon, this.files.extra && Object.entries(this.files.extra).length);
     } else if (this.currentScreen === "chartEdit") {
@@ -44093,10 +44277,10 @@ class Credits {
     
     if (window.localSongs && Array.isArray(window.localSongs)) {
       window.localSongs.forEach(song => {
-        if (song.background && song.background !== "no-media") {
+        if (song.background) {
           this.availableBackgrounds.push(song.backgroundUrl);
         }
-        if (song.banner && song.banner !== "no-media") {
+        if (song.banner) {
           this.availableBackgrounds.push(song.bannerUrl);
         }
       });
@@ -44104,10 +44288,10 @@ class Credits {
     
     if (window.externalSongs && Array.isArray(window.externalSongs)) {
       window.externalSongs.forEach(song => {
-        if (song.background && song.background !== "no-media") {
+        if (song.background) {
           this.availableBackgrounds.push(song.backgroundUrl);
         }
-        if (song.banner && song.banner !== "no-media") {
+        if (song.banner) {
           this.availableBackgrounds.push(song.bannerUrl);
         }
       });
@@ -45636,7 +45820,7 @@ class ChartRenderer {
  * @summary Audio-based tempo meter for dynamic background effects
  * @constructor
  * @param {Phaser.Scene} scene - The Phaser game scene
- * @param {HTMLAudioElement} audioElement - The game audio element to analyze
+ * @param {HTMLAudioElement|Object} audioElement - Audio element or WebAudio source
  * @features
  * Volume-based silence detection
  * BPM spike detection for intensity changes
@@ -45661,7 +45845,7 @@ class AudioTemperatureMeter {
   constructor(scene, audioElement) {
     /** @type {Object} The gameplay scene this meter belongs to */
     this.scene = scene;
-    /** @type {HTMLAudioElement} Audio element whose volume is monitored */
+    /** @type {HTMLAudioElement|Object|null} Audio source */
     this.audio = audioElement;
     
     /** @type {Phaser.Signal} Dispatched when the temperature switches to high */
@@ -45730,8 +45914,23 @@ class AudioTemperatureMeter {
    */
   setupVolumeDetection() {
     if (!this.audio) return;
-    
+
     try {
+      const isWebAudioSource = this.audio && typeof this.audio === 'object' && (this.audio.context || this.audio.getOutputNode);
+      if (isWebAudioSource) {
+        this.audioContext = this.audio.context || (this.scene && this.scene.audioCtx) || null;
+        this.analyser = this.audioContext ? this.audioContext.createAnalyser() : null;
+        if (!this.analyser) return;
+        this.analyser.fftSize = 256;
+        this.bufferLength = this.analyser.frequencyBinCount;
+        this.dataArray = new Uint8Array(this.bufferLength);
+        const sourceNode = this.audio.getOutputNode ? this.audio.getOutputNode() : this.audio.sourceNode;
+        if (sourceNode && sourceNode.connect) sourceNode.connect(this.analyser);
+        // no destination connection: avoid double audio
+        this._ownsAudioContext = false;
+        return;
+      }
+
       /** @type {AudioContext} Web Audio context backing the analyser */
       this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
       /** @type {AnalyserNode} Sine/frequency analyser reading loudness */
@@ -45741,10 +45940,11 @@ class AudioTemperatureMeter {
       this.bufferLength = this.analyser.frequencyBinCount;
       /** @type {Uint8Array} Buffer receiving the frequency data */
       this.dataArray = new Uint8Array(this.bufferLength);
-      
+
       const source = this.audioContext.createMediaElementSource(this.audio);
       source.connect(this.analyser);
       this.analyser.connect(this.audioContext.destination);
+      this._ownsAudioContext = true;
     } catch (error) {
       // console.warn("Volume detection not available");
     }
@@ -46058,26 +46258,13 @@ class AudioTemperatureMeter {
     this.onHighTemperature.dispose();
     this.onLowTemperature.dispose();
     
-    // TODO: No idea why song audio mutes for every game if I destroy this. For now trust JavaScript garbage collection
-    /*
-    // Cerrar audio context correctamente
-    if (this.audioContext) {
-      //this.audioContext.close().catch(e => console.warn("Error closing audio context:", e));
-      //this.audioContext = null;
+    if (this._ownsAudioContext && this.audioContext && this.audioContext.state !== 'closed') {
+      try { this.audioContext.close(); } catch (e) {}
     }
-    
-    
-    // Limpiar analyser y source
     if (this.analyser) {
-      //this.analyser.disconnect();
+      try { this.analyser.disconnect(); } catch (e) {}
       this.analyser = null;
     }
-    
-    if (this.source) {
-      //this.source.disconnect();
-      this.source = null;
-    }
-    */
     // Limpiar debug text
     if (this.debugText) {
       this.debugText.destroy();
