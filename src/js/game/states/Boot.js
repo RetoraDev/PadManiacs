@@ -62,12 +62,15 @@ class Boot {
   checkForCrashRecovery() {
     const lastCrashed = localStorage.getItem('gameLastCrashed');
     if (lastCrashed === 'true') {
-      // Clear the flag
       localStorage.removeItem('gameLastCrashed');
-      
-      // Set flag in account to show bug report dialog later
-      Account.stats.lastCrashed = true;
-      saveAccount();
+
+      const crashAt = Date.now();
+      // Only mark as a new crash event once per crash timestamp window.
+      if ((Account.stats.lastCrashPromptedAt || 0) !== crashAt) {
+        Account.stats.lastCrashed = true;
+        Account.stats.lastCrashPromptedAt = crashAt;
+        saveAccount();
+      }
     }
   }
   /**

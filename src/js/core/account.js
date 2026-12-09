@@ -144,10 +144,13 @@ const DEFAULT_ACCOUNT = {
     // Miscellaneous
     maxSkillsInGame: 0,
     gameRated: false,
+    ratingPromptSnoozeUntil: 0,
     featureRequestPrompted: false,
     lastCrashed: false,
+    lastCrashPromptedAt: 0,
     submittedBugReport: false,
     wentToCommunity: false,
+    communityPromptSnoozeUntil: 0,
     editorTimeSpent: 0, 
     chartsCreated: 0,
     chartsWithDifficultySet: 0,

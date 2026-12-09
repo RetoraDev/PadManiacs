@@ -368,6 +368,8 @@ const COMMUNITY_PROMPT_MIN_PLAYTIME = 60 * 60;
 const RATING_PROMPT_MIN_PLAYTIME = 15 * 60;
 /** @type {number} Seconds to wait before displaying feature request dialog */
 const FEATURE_REQUEST_MIN_PLAYTIME = 30 * 60;
+/** @type {number} Days to wait before re-showing rating/community prompts after "Maybe Later" */
+const PROMPT_SNOOZE_DAYS = 7;
 
 // Keyboard key names
 /** @type {Object} Keyboard key name map for UI */
