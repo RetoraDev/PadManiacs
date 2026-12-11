@@ -1944,7 +1944,7 @@ class Play {
     }
     
     // Handle assist tick toggle with Select button
-    if (gamepad.pressed.select) {
+    if (this.started && gamepad.pressed.select) {
       this.metronome.toggle();
     }
     

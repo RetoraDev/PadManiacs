@@ -98,13 +98,6 @@ const addFpsText = () => {
   return text;
 };
 
-const addFocusTrackingText = () => {
-  const text = new Text(238, 2, "");
-  text.anchor.x = 1;
-  game.time.events.loop(100, () => text.write(`F: ${window.canvasFocused}`));
-  return text;
-};
-
 /**
  * Opens URL in default browser
  * @param {string} url - URL to open in the default browser

@@ -5,7 +5,7 @@
  * 
  * Source: https://github.com/RetoraDev/PadManiacs
  * Version: v1.3.0
- * Build: 12/4/2026, 2:40:16 AM
+ * Build: 12/10/2026, 11:27:25 PM
  * Platform: Web
  * Debug: false
  * Minified: false
@@ -495,6 +495,8 @@ const COMMUNITY_PROMPT_MIN_PLAYTIME = 60 * 60;
 const RATING_PROMPT_MIN_PLAYTIME = 15 * 60;
 /** @type {number} Seconds to wait before displaying feature request dialog */
 const FEATURE_REQUEST_MIN_PLAYTIME = 30 * 60;
+/** @type {number} Days to wait before re-showing rating/community prompts after "Maybe Later" */
+const PROMPT_SNOOZE_DAYS = 7;
 
 // Keyboard key names
 /** @type {Object} Keyboard key name map for UI */
@@ -3506,10 +3508,13 @@ const DEFAULT_ACCOUNT = {
     // Miscellaneous
     maxSkillsInGame: 0,
     gameRated: false,
+    ratingPromptSnoozeUntil: 0,
     featureRequestPrompted: false,
     lastCrashed: false,
+    lastCrashPromptedAt: 0,
     submittedBugReport: false,
     wentToCommunity: false,
+    communityPromptSnoozeUntil: 0,
     editorTimeSpent: 0, 
     chartsCreated: 0,
     chartsWithDifficultySet: 0,
@@ -24823,12 +24828,15 @@ class Boot {
   checkForCrashRecovery() {
     const lastCrashed = localStorage.getItem('gameLastCrashed');
     if (lastCrashed === 'true') {
-      // Clear the flag
       localStorage.removeItem('gameLastCrashed');
-      
-      // Set flag in account to show bug report dialog later
-      Account.stats.lastCrashed = true;
-      saveAccount();
+
+      const crashAt = Date.now();
+      // Only mark as a new crash event once per crash timestamp window.
+      if ((Account.stats.lastCrashPromptedAt || 0) !== crashAt) {
+        Account.stats.lastCrashed = true;
+        Account.stats.lastCrashPromptedAt = crashAt;
+        saveAccount();
+      }
     }
   }
   /**
@@ -27161,6 +27169,8 @@ class MainMenu {
    * dialog (bug report, rating, feature request, community) first.
    */
   checkInitialDialogs() {
+    const now = Date.now();
+
     // Check for bug report first (highest priority)
     if (!window.DEBUG && Account.stats.lastCrashed) {
       this.showBugReportDialog();
@@ -27169,8 +27179,11 @@ class MainMenu {
 
     // Check for rating dialog
     if (!Account.stats.gameRated && Account.stats.totalTimePlayed >= RATING_PROMPT_MIN_PLAYTIME) {
-      this.showRatingDialog();
-      return;
+      const snoozeUntil = Account.stats.ratingPromptSnoozeUntil || 0;
+      if (now >= snoozeUntil) {
+        this.showRatingDialog();
+        return;
+      }
     }
 
     // Check for feature request dialog
@@ -27178,11 +27191,14 @@ class MainMenu {
       this.showFeatureRequestDialog();
       return;
     }
-    
+
     // Check for community dialog
     if (!Account.stats.wentToCommunity && Account.stats.totalTimePlayed >= COMMUNITY_PROMPT_MIN_PLAYTIME) {
-      this.showCommunityDialog();
-      return;
+      const snoozeUntil = Account.stats.communityPromptSnoozeUntil || 0;
+      if (now >= snoozeUntil) {
+        this.showCommunityDialog();
+        return;
+      }
     }
 
     // No dialogs to show, proceed with normal menu
@@ -27203,21 +27219,20 @@ class MainMenu {
       "Como desarrollador solitario, los reportes de error son súper útiles para arreglar problemas.\n\n" +
       "¿Podrías reportar rápidamente qué estabas haciendo cuando ocurrió?\n"),
       () => {
-        // Open bug report page
         window.openExternalUrl(FEEDBACK_BUG_REPORT_URL);
-        
-        // Clear the flag and show menu
+
         Account.stats.lastCrashed = false;
+        Account.stats.lastCrashPromptedAt = 0;
         Account.stats.submittedBugReport = true;
         saveAccount();
         this.menu();
-        
-        // Force check achievements
+
         achievementsManager.checkAchievements();
       },
       () => {
-        // User chose "Maybe Later" - just clear flag and show menu
+        // "Maybe Later": dismiss this crash instance; only show again on a new crash.
         Account.stats.lastCrashed = false;
+        Account.stats.lastCrashPromptedAt = 0;
         saveAccount();
         this.menu();
       },
@@ -27238,22 +27253,22 @@ class MainMenu {
       "¿Te gusta el juego? Las valoraciones realmente me ayudan a mantener la motivación.\n\n" +
       "¿Te importaría dejar una valoración rápida?\n"),
       () => {
-        // Rate Now
         window.openExternalUrl(FEEDBACK_REVIEW_URL);
-        
+
         Account.stats.gameRated = true;
+        Account.stats.ratingPromptSnoozeUntil = 0;
         saveAccount();
         this.menu();
 
-        // Force check achievements
-        achievementsManager.checkAchievements();        
+        achievementsManager.checkAchievements();
       },
       () => {
-        // No Thanks
+        Account.stats.ratingPromptSnoozeUntil = Date.now() + (PROMPT_SNOOZE_DAYS * 24 * 60 * 60 * 1000);
+        saveAccount();
         this.menu();
       },
-      __("Rate Now||Valorar"), 
-      __("No Thanks||No, Gracias")
+      __("Rate Now||Valorar"),
+      __("Maybe Later||Quizá luego")
     );
   }
 
@@ -27302,22 +27317,22 @@ class MainMenu {
       "||¿Disfrutando el juego?\n" +
       "¡Únete a la comunidad para descargar más charts, y compartir tus creaciones y records con otros jugadores!\n"),
       () => {
-        // Join
         window.openExternalUrl(COMMUNITY_HOMEPAGE_URL);
-        
+
         Account.stats.wentToCommunity = true;
+        Account.stats.communityPromptSnoozeUntil = 0;
         saveAccount();
         this.menu();
-        
-        // Force check achievements
+
         achievementsManager.checkAchievements();
       },
       () => {
-        // No Thanks
+        Account.stats.communityPromptSnoozeUntil = Date.now() + (PROMPT_SNOOZE_DAYS * 24 * 60 * 60 * 1000);
+        saveAccount();
         this.menu();
       },
-      __("Join||Unirse"), 
-      __("No Thanks||No, Gracias")
+      __("Join||Unirse"),
+      __("Maybe Later||Quizá luego")
     );
   }
 
@@ -36944,7 +36959,7 @@ class Play {
     }
     
     // Handle assist tick toggle with Select button
-    if (gamepad.pressed.select) {
+    if (this.started && gamepad.pressed.select) {
       this.metronome.toggle();
     }
     
