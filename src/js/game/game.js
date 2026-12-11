@@ -19,6 +19,31 @@ const saveAccount = () => localStorage.setItem("Account", JSON.stringify(Account
 
 const WEBGL_FALLBACK_FLAG = 'pm_webgl_fallback_notice';
 
+const isWebGLRequested = renderer => renderer === Phaser.WEBGL || renderer === 2;
+const hasUsableWebGL = g => {
+  try {
+    if (!g || g.renderType !== Phaser.WEBGL) return false;
+    const gl = g.renderer && g.renderer.gl;
+    return !!(gl && (!gl.isContextLost || !gl.isContextLost()));
+  } catch (e) {
+    return false;
+  }
+};
+const triggerWebGLFallback = reason => {
+  if (sessionStorage.getItem('pm_webgl_fallback_done') === '1') return false;
+  try {
+    console.warn('[bootGame] WebGL unavailable, falling back to Canvas:', reason);
+    Account.settings.renderer = Phaser.CANVAS;
+    saveAccount();
+    localStorage.setItem(WEBGL_FALLBACK_FLAG, '1');
+    sessionStorage.setItem('pm_webgl_fallback_done', '1');
+  } catch (e) {
+    console.error('[bootGame] Failed to persist WebGL fallback', e);
+  }
+  window.location.reload();
+  return true;
+};
+
 /**
  * Initializes and starts the Phaser game
  */
@@ -69,19 +94,15 @@ const bootGame = () => {
     game = createGame(requestedRenderer);
   } catch (error) {
     console.error('[bootGame] Failed to initialize game renderer', error);
-    const usingWebGL = requestedRenderer === Phaser.WEBGL || requestedRenderer === 2;
-    if (usingWebGL) {
-      try {
-        Account.settings.renderer = Phaser.CANVAS;
-        saveAccount();
-        localStorage.setItem(WEBGL_FALLBACK_FLAG, '1');
-      } catch (e) {
-        console.error('[bootGame] Failed to persist WebGL fallback', e);
-      }
-      window.location.reload();
+    if (isWebGLRequested(requestedRenderer)) {
+      triggerWebGLFallback('constructor-error');
       return;
     }
     throw error;
+  }
+
+  if (isWebGLRequested(requestedRenderer) && !hasUsableWebGL(game)) {
+    triggerWebGLFallback('webgl-unavailable');
   }
 };
 
