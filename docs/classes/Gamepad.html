@@ -65,6 +65,7 @@
     [table header]
     [ Method | Parameters | Description ]
     [ updateMapping | (keyboardMap, gamepadMap) | Updates the keyboard and gamepad mappings and rebuilds the keyboard capture. Existing held state is released and the previous keyboard wiring is torn down. ]
+    [ consumeInput | () | Prevents default behavior of input event when needed ]
     [ setupKeyboard | () | Builds the reverse keycode lookup and captures the keys used by this player. Registers global keyboard handlers that update held state for mapped actions. ]
     [ setupGamepad | () | Registers gamepad connect, disconnect, press, and release handlers. Only events for this player's pad index are applied to this gamepad. ]
     [ setupTouch | () | Enables on-screen touch controls, but only for player 1. Fetches the DOM controller elements and wires their touch events. ]

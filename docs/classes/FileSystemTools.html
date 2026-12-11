@@ -34,10 +34,10 @@
     [heading: "Methods"]
     [table header]
     [ Method | Parameters | Description ]
-    [ detectPlatform | () | Determines the current runtime platform by checking for NW.js, Cordova, or falling back to the browser environment. ]
-    [ getBasePath | () | Returns the base directory path for the current platform. Only meaningful on NW.js; returns empty string on other platforms. ]
+    [ detectPlatform | () | Determines the current runtime platform by checking for Node+Firefox bridge, pywebview, NW.js, Cordova, or falling back to the browser environment. ]
+    [ getBasePath | () | Returns the base directory path for the current platform. Meaningful on NW.js and pywebview; returns empty string on other platforms. ]
     [ canExitApp | () | Checks whether the application can be programmatically closed on this platform. ]
-    [ exitApp | () | Terminates the application. Only works on NW.js and Cordova platforms. ]
+    [ exitApp | () | Terminates the application on supported platforms. ]
     [/table]
 
 

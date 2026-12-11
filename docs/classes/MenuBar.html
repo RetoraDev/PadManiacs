@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width">
+    <title>MenuBar - PadManiaX Modding API Documentation</title>
+</head>
+<body class="doki-hidden">
+    <script src="../doki-loader.js"></script>
+    [title: "MenuBar Class"]
+
+    <a href="../">← Back to index</a>
+
+    <p>Desktop-style top menu bar with dropdown submenus</p>
+
+    [heading: "Description"]
+    <p>Desktop-style top menu bar with dropdown submenus</p>
+
+    [heading: "Constructor"]
+    [table header]
+    [ Parameter | Type | Description ]
+    [ config={} | object | Configuration overrides. ]
+    [/table]
+
+
+    [heading: "Properties"]
+    [table header]
+    [ Property | Type | Description ]
+    [ config | object | Normalized menu bar configuration. ]
+    [ barHeight | number | Current menu bar height in pixels. ]
+    [ sections | Array&lt;object&gt; | Top-level sections displayed in the bar. ]
+    [ openPath | Array&lt;object&gt; | Open dropdown path from root to deepest submenu. ]
+    [ active | boolean | Whether any dropdown menu is currently open. ]
+    [ _showTimer | number | Accumulated ms pointer has remained in show zone. ]
+    [ _hideTimer | number | Accumulated ms pointer has remained outside hide conditions. ]
+    [ _visibleState | boolean | Intended visibility state (shown/hidden) independent of tween completion. ]
+    [ _tween | ?Phaser.Tween | Active show/hide tween. ]
+    [ _pressedItem | ?object | Dropdown item currently pressed on pointer down. ]
+    [ _pressedSection | number | Section index currently pressed on pointer down, or -1. ]
+    [ _sectionHitAreas | Array&lt;object&gt; | Hit areas for visible top-level sections. ]
+    [ blocker | Phaser.Sprite | Fullscreen invisible input blocker placed below menu visuals. ]
+    [/table]
+
+
+    [heading: "Methods"]
+    [table header]
+    [ Method | Parameters | Description ]
+    [ setSections | (sections) | Replaces all top-level menu sections. ]
+    [ _sectionLabel | (section) | Resolves a section label, supporting string or function labels. ]
+    [ _isSectionVisible | (section) | Checks whether a section should be visible. ]
+    [ _drawBar | () | Draws the menu bar background and bottom border. ]
+    [ _layoutSections | () | Lays out visible section labels and updates their hit areas. ]
+    [ isPointerOver | () | Checks whether the pointer is over the bar or any open dropdown. ]
+    [ isMenuActive | () | Returns whether menu interaction should be considered active. Used by editor to block chart input while menus are in use. ]
+    [ _isPointerInOpenMenus | (px, py) | Tests pointer coordinates against open dropdown bounds. ]
+    [ _show | () | Shows the menu bar with a slide/fade tween. Also sets `game.activeMenuBar` to block keyboard navigation in other UI. ]
+    [ _hide | (force=false) | Hides the menu bar with a slide/fade tween. ]
+    [ closeAllMenus | () | Closes all open dropdown menus and clears section highlight. ]
+    [ _clearSectionHighlights | () | Removes section highlight by redrawing base bar. ]
+    [ _highlightSection | (index) | Highlights a top-level section. ]
+    [ _getVisibleItems | (items) | Filters menu items by `condition`/`hidden`, skipping invalid/leading separators. ]
+    [ _itemLabel | (it) | Resolves a menu item label, supporting function labels. ]
+    [ _calcMenuSize | (items) | Calculates dropdown dimensions and layout metadata. ]
+    [ _openMenu | (items, x, y, level, parentItem) | Opens a dropdown menu at a level, closing deeper levels first. ]
+    [ _openSection | (index) | Opens the root dropdown for a top-level section. ]
+    [ update | () | Per-frame update: handles auto show/hide, hover highlights, section clicks and menu interaction. ]
+    [ _updateOpenMenus | (px, py, p) | Updates hover/press/click behavior for open dropdown menus. ]
+    [ destroy | (args) | Destroys menu visuals/tweens and clears global active menu bar reference. ]
+    [/table]
+
+
+    [footer: "&copy; Retora 2026"]
+</body>
+</html>

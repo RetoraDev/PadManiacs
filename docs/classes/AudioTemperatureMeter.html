@@ -28,7 +28,7 @@
     [table header]
     [ Parameter | Type | Description ]
     [ scene | Phaser.Scene | The Phaser game scene ]
-    [ audioElement | HTMLAudioElement | The game audio element to analyze ]
+    [ audioElement | HTMLAudioElement|Object | Audio element or WebAudio source ]
     [/table]
 
 
@@ -36,7 +36,7 @@
     [table header]
     [ Property | Type | Description ]
     [ scene | Object | The gameplay scene this meter belongs to ]
-    [ audio | HTMLAudioElement | Audio element whose volume is monitored ]
+    [ audio | HTMLAudioElement|Object|null | Audio source ]
     [ onHighTemperature | Phaser.Signal | Dispatched when the temperature switches to high ]
     [ onLowTemperature | Phaser.Signal | Dispatched when the temperature switches to low ]
     [ isHigh | boolean | Whether the meter currently reports a high state ]

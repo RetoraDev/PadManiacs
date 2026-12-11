@@ -21,15 +21,15 @@ const DEFAULT_ACCOUNT = {
     visualizer: "BPM",
     metronome: "OFF",
     beatLines: false,
-    beatsPerMeasure: 4, // TODO: Make this configurable
+    beatsPerMeasure: 4, // NOTE: Hardcoded, not configurable
     speedMod: "X-MOD",
     hapticFeedback: false,
     backgroundOpacity: 0.7,
     buttonStyle: 'xbox',
-    enableChartBackground: false,
+    enableChartBackground: true,
     backgroundOpacity: 0.3,
     videoBackgroundOpacity: 0.9,
-    videoFps: 1, // 60 FPS
+    videoFps: 2, // 30 FPS
     enableSongInfo: true,
     enableTemperature: false,
     touch: {

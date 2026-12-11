@@ -60,7 +60,7 @@
     [ screenshot | () | Captures a scaled PNG screenshot of the current game world and saves it to a file. ]
     [ save | (filename) | Bundles recorded blobs into a WebM file and saves it. ]
     [ saveFile | (filename, blob) | Writes a blob to disk using the file system tools on Cordova/NWjs or a download link in browsers. ]
-    [ addAudioToStream | (audioElement, audioDelay=0) | Attaches audio tracks to the recording stream from the audio element or microphone. ]
+    [ addAudioToStream | (audioElement, audioDelay=0) | Adds audio tracks from an element, MediaStream, or microphone into the recording stream. ]
     [ addAudioAfterStart | (audioElement, audioDelay=0) | Adds audio tracks to an already-started recording by pausing, modifying, and resuming. ]
     [ cleanup | () | Stops stream tracks and releases the scaled canvas and recorder references. ]
     [ isSupported | () | Checks whether canvas capture streaming and MediaRecorder are supported by the browser. ]

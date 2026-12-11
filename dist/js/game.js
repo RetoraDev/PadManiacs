@@ -5,7 +5,7 @@
  * 
  * Source: https://github.com/RetoraDev/PadManiacs
  * Version: v1.3.0
- * Build: 12/10/2026, 11:27:25 PM
+ * Build: 12/10/2026, 11:58:25 PM
  * Platform: Web
  * Debug: false
  * Minified: false
@@ -3385,15 +3385,15 @@ const DEFAULT_ACCOUNT = {
     visualizer: "BPM",
     metronome: "OFF",
     beatLines: false,
-    beatsPerMeasure: 4, // TODO: Make this configurable
+    beatsPerMeasure: 4, // NOTE: Hardcoded, not configurable
     speedMod: "X-MOD",
     hapticFeedback: false,
     backgroundOpacity: 0.7,
     buttonStyle: 'xbox',
-    enableChartBackground: false,
+    enableChartBackground: true,
     backgroundOpacity: 0.3,
     videoBackgroundOpacity: 0.9,
-    videoFps: 1, // 60 FPS
+    videoFps: 2, // 30 FPS
     enableSongInfo: true,
     enableTemperature: false,
     touch: {
@@ -17702,13 +17702,6 @@ const addFpsText = () => {
   return text;
 };
 
-const addFocusTrackingText = () => {
-  const text = new Text(238, 2, "");
-  text.anchor.x = 1;
-  game.time.events.loop(100, () => text.write(`F: ${window.canvasFocused}`));
-  return text;
-};
-
 /**
  * Opens URL in default browser
  * @param {string} url - URL to open in the default browser
@@ -21023,7 +21016,7 @@ class Gamepad {
    */
   setupTouch() {
     if (this.playerIndex > 0) return; // Only Player 1 uses touch
-    if (game.device.dekstop) return; // Only mobile devices use touch controls
+    if (game.device.dekstop || !game.device.touch) return; // Only mobile devices and touch capable devices use touch controls
     
     // Get controller elements
     /** @type {?HTMLElement} Touch controller parent element */

@@ -14,13 +14,14 @@
     <p>Numeric value input dialog</p>
 
     [heading: "Description"]
-    <p>NumberInput extends TextInput to edit numeric values instead of free text. The input is clamped to a min/max range, honors a decimal-place count, and restricts the permitted characters accordingly. Gamepad up/down increments or decrements the value, and confirm or cancel dispatch the numeric result.</p>
+    <p>NumberInput extends TextInput to edit numeric values instead of free text. The input is clamped to a min/max range, honors a decimal-place count, and restricts the permitted characters accordingly. Cursor movement is limited to digits, and up/down changes the selected digit's place value while respecting the configured step granularity.</p>
 
     [heading: "Key Features"]
     [list]
     * Clamped numeric range with min and max enforcement
     * Decimal place support with fixed formatting
-    * Increment and decrement on gamepad up/down
+    * Cursor can be moved left/right across digits (skipping sign and separator)
+    * Up/down adjusts the digit under cursor by its place value, respecting step
     * Dispatches the numeric value on confirm or cancel
     [/list]
 
@@ -37,8 +38,7 @@
     [ min | number | Minimum allowed value ]
     [ max | number | Maximum allowed value ]
     [ decimals | number | Number of decimal places to display ]
-    [ text | string | Current value rendered as text ]
-    [ currentIndex | number | Cursor position within the text ]
+    [ step | number | Minimum granularity for value changes ]
     [/table]
 
 
@@ -47,10 +47,11 @@
     [ Method | Parameters | Description ]
     [ getNumericValue | () | Parses the current text into a number clamped to the configured range. ]
     [ validateCharInput | (char) | Validates characters for numeric input, guarding minus and decimal signs. ]
-    [ receiveInput | (key, input) | Handles input, mapping up/down to increment/decrement actions. ]
-    [ increment | () | Increases the value by one step of the configured decimal precision. ]
-    [ decrement | () | Decreases the value by one step of the configured decimal precision. ]
-    [ setValue | (value) | Sets and displays a value, clamped to the configured range. ]
+    [ moveCursor | (dir) | Moves cursor left/right across digits, skipping sign and separator. ]
+    [ receiveInput | (key, input) | Handles input: left/right move cursor, up/down adjust by digit place value. ]
+    [ increment | () | Increases the value at the cursor's place value. ]
+    [ decrement | () | Decreases the value at the cursor's place value. ]
+    [ setValue | (value, anchorIndex) | Sets and displays a value, clamped to range and snapped to step. ]
     [ clampAndUpdateDisplay | () | Reclamps the current text's value and refreshes its formatted display. ]
     [ confirm | () | Dispatches the clamped numeric value on onConfirm and destroys the input. ]
     [ cancel | () | Dispatches the clamped numeric value on onCancel and destroys the input. ]

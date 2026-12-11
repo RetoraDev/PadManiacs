@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width">
+    <title>StepGenerator - PadManiaX Modding API Documentation</title>
+</head>
+<body class="doki-hidden">
+    <script src="../doki-loader.js"></script>
+    [title: "StepGenerator Class"]
+
+    <a href="../">← Back to index</a>
+
+    <p>Generates step patterns for a chart section from audio onsets</p>
+
+    [heading: "Description"]
+    <p>Utility for automatic step generation in the editor. Uses onset detection to find rhythmically relevant grid positions within a beat range and places tap notes according to style and difficulty rating.</p>
+
+    [heading: "Key Features"]
+    [list]
+    * Analyzes audio onset strengths and maps them to beats
+    * Generates tap notes (and jumps) with style and rating-driven density
+    * Supports editor-snap or auto-detected subdivisions (up to max editor resolution)
+    * Respects existing notes via remove or overwrite-collisions conflict modes
+    [/list]
+
+    [heading: "Methods"]
+    [table header]
+    [ Method | Parameters | Description ]
+    [ getSongTotalBeats | (editor) | Computes total beat span for the song (audio end or last chart element). ]
+    [ generate | (editor, cfg) | Generates steps into the current difficulty. ]
+    [/table]
+
+
+    [footer: "&copy; Retora 2026"]
+</body>
+</html>

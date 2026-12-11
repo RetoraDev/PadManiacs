@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width">
+    <title>BpmDetector - PadManiaX Modding API Documentation</title>
+</head>
+<body class="doki-hidden">
+    <script src="../doki-loader.js"></script>
+    [title: "BpmDetector Class"]
+
+    <a href="../">← Back to index</a>
+
+    <p>Audio tempo/BPM detection ported from ArrowVortex</p>
+
+    [heading: "Description"]
+    <p>Analyzes an AudioBuffer to detect likely BPM values. The tempo estimation algorithm (interval/gap confidence, refinement, deduplication and rounding) is ported from ArrowVortex's FindTempo. Designed as an independent utility so it can be reused by the editor and other parts of the game.</p>
+
+    [heading: "Key Features"]
+    [list]
+    * Onset detection from decoded audio buffers
+    * Tempo candidate estimation with gap-confidence scoring and polynomial normalization
+    * Confidence-ranked BPM results with offset estimation
+    * Optional result caching keyed by audio identity
+    [/list]
+
+    [heading: "Properties"]
+    [table header]
+    [ Property | Type | Description ]
+    [ _cacheKey | string|null | Cache key for the last detection ]
+    [ _cacheResults | Array|null | Cached detection results ]
+    [/table]
+
+
+    [heading: "Methods"]
+    [table header]
+    [ Method | Parameters | Description ]
+    [ clearCache | (key) | Clears cached detection results. ]
+    [ detect | (audioBuffer, options) | Detects BPM candidates from an AudioBuffer. ]
+    [/table]
+
+
+    [heading: "Example Usage (Modding)"]
+    [codeblock javascript]
+const detector = new BpmDetector();
+const { results } = detector.detect(audioBuffer, { cacheKey: song.audio });
+// results: [{ bpm, offset, fitness, confidence }, ...] ordered by confidence
+    [/codeblock]
+
+    [footer: "&copy; Retora 2026"]
+</body>
+</html>

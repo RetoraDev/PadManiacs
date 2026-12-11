@@ -27,6 +27,7 @@
     [table header]
     [ Method | Parameters | Description ]
     [ preload | () | Loads the essential spritesheets (fonts and window panels) and records their keys into this.keys, then checks whether the game crashed during the previous session. ]
+    [ showWebGLFallbackNotice | () | Shows a one-time notification when boot had to fall back from WebGL to Canvas. ]
     [ checkForCrashRecovery | () | Checks a local storage flag to detect whether the game crashed on the previous session and clears it while marking the account for a later bug report dialog. ]
     [ fixSettings | () | Migrates the saved account data into a compatible format for the current game version, fixing older keyboard mappings, character customization, and settings fields. ]
     [ create | () | Initializes global systems (notifications, input manager, achievements, mouse cursor), registers every game state, builds the full resource manifest, and transitions to the Load state. ]

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width">
+    <title>PadManiacsJSON - PadManiaX Modding API Documentation</title>
+</head>
+<body class="doki-hidden">
+    <script src="../doki-loader.js"></script>
+    [title: "PadManiacsJSON Class"]
+
+    <a href="../">← Back to index</a>
+
+    <p>Read/write PadManiacs sidecar data (padmaniacs.json)</p>
+
+    [heading: "Description"]
+    <p>Provides a small sidecar format for PadManiacs-specific metadata that should not live inside StepMania .SM files. Currently stores editor time markers as a list of beat positions.</p>
+
+    [heading: "Key Features"]
+    [list]
+    * Loads and saves padmaniacs.json alongside chart files without contaminating .SM
+    * Stores editor markers (beat positions) and is extensible for future data
+    * Works with FileSystemTools on external/NW.js/Cordova storage and with file maps
+    * Can be embedded in and restored from .zip imports/exports
+    [/list]
+
+    [footer: "&copy; Retora 2026"]
+</body>
+</html>

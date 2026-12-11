@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width">
+    <title>PyWebViewDirectoryEntry - PadManiaX Modding API Documentation</title>
+</head>
+<body class="doki-hidden">
+    <script src="../doki-loader.js"></script>
+    [title: "PyWebViewDirectoryEntry Class"]
+
+    <a href="../">← Back to index</a>
+
+    <p>Cordova-like DirectoryEntry for the pywebview Linux wrapper</p>
+
+    [heading: "Description"]
+    <p>PyWebViewDirectoryEntry adapts the pywebview Python bridge to the same callback-style DirectoryEntry interface used by Cordova/NW.js file code.</p>
+
+    [heading: "Key Features"]
+    [list]
+    * Mimics the Cordova DirectoryEntry API used by the game
+    * Uses pywebview bridge async methods (window.pywebview.api)
+    * Paths are sandboxed to the wrapper data/ directory by the Python bridge
+    [/list]
+
+    [heading: "Constructor"]
+    [table header]
+    [ Parameter | Type | Description ]
+    [ name | string | Directory name ]
+    [ fullPath | string | Path relative to the wrapper data directory ]
+    [ fileSystem | PyWebViewFileSystem | Owning filesystem adapter ]
+    [/table]
+
+
+    [footer: "&copy; Retora 2026"]
+</body>
+</html>

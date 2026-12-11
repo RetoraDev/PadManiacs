@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width">
+    <title>PyWebViewFileSystem - PadManiaX Modding API Documentation</title>
+</head>
+<body class="doki-hidden">
+    <script src="../doki-loader.js"></script>
+    [title: "PyWebViewFileSystem Class"]
+
+    <a href="../">← Back to index</a>
+
+    <p>File system adapter for the PadManiacs pywebview Linux wrapper</p>
+
+    [heading: "Description"]
+    <p>PyWebViewFileSystem is used when running inside the pywebview wrapper. JavaScript calls the Python bridge exposed by pywebview; the bridge sandboxes filesystem access to the wrapper's data/ directory.</p>
+
+    [heading: "Key Features"]
+    [list]
+    * Promise-based API matching CordovaFileSystem/NodeFileSystem
+    * Delegates file operations to Python bridge (window.pywebview.api)
+    * Supports text and binary writes/reads through base64 bridge methods
+    * Normalizes paths relative to the wrapper data directory
+    [/list]
+
+    [footer: "&copy; Retora 2026"]
+</body>
+</html>
