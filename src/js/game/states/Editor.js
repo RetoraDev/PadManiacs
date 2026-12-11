@@ -4532,14 +4532,14 @@ class Editor {
       this.getCurrentChartNotes().forEach(note => {
         if (note.sprite) note.sprite.alpha = 1;
         if (note.holdParts) {
-          note.holdParts.body.alpha = 1;
+          if (note.holdParts.bodySegments) note.holdParts.bodySegments.forEach(seg => seg.alpha = 1);
           note.holdParts.end.alpha = 1;
         }
       });
       this.selectedNotes.forEach(note => {
         if (note.sprite) note.sprite.alpha = alpha;
         if (note.holdParts) {
-          note.holdParts.body.alpha = alpha;
+          if (note.holdParts.bodySegments) note.holdParts.bodySegments.forEach(seg => seg.alpha = alpha);
           note.holdParts.end.alpha = alpha;
         }
       });

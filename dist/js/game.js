@@ -4,9 +4,9 @@
  * Licensed under the GNU GPL v3+ with attribution (see LICENSE file for full terms)
  * 
  * Source: https://github.com/RetoraDev/PadManiacs
- * Version: v1.3.0
- * Build: 12/10/2026, 11:58:25 PM
- * Platform: Web
+ * Version: v1.3.0 dev
+ * Build: 12/11/2026, 2:38:08 AM
+ * Platform: Development
  * Debug: false
  * Minified: false
  */
@@ -129,7 +129,7 @@ const __ = window.__;
 const COPYRIGHT = "(C) RETORA 2026";
 
 /** @type {string} Current game version */
-const VERSION = "v1.3.0";
+const VERSION = "v1.3.0 dev";
 
 /** @type {boolean} Global debug flag, can be enabled for development */
 window.DEBUG = false;
@@ -878,7 +878,7 @@ const ENVIRONMENT = {
 
 // Build-time environment setting
 /** @type {string} Current runtime environment */
-const CURRENT_ENVIRONMENT = ENVIRONMENT.WEB;
+const CURRENT_ENVIRONMENT = ENVIRONMENT.UNKNOWN;
 
 /** @type {string} External directory path for Cordova */
 const CORDOVA_EXTERNAL_DIRECTORY = "PadManiacs/";
@@ -17623,6 +17623,31 @@ const saveAccount = () => localStorage.setItem("Account", JSON.stringify(Account
 
 const WEBGL_FALLBACK_FLAG = 'pm_webgl_fallback_notice';
 
+const isWebGLRequested = renderer => renderer === Phaser.WEBGL || renderer === 2;
+const hasUsableWebGL = g => {
+  try {
+    if (!g || g.renderType !== Phaser.WEBGL) return false;
+    const gl = g.renderer && g.renderer.gl;
+    return !!(gl && (!gl.isContextLost || !gl.isContextLost()));
+  } catch (e) {
+    return false;
+  }
+};
+const triggerWebGLFallback = reason => {
+  if (sessionStorage.getItem('pm_webgl_fallback_done') === '1') return false;
+  try {
+    console.warn('[bootGame] WebGL unavailable, falling back to Canvas:', reason);
+    Account.settings.renderer = Phaser.CANVAS;
+    saveAccount();
+    localStorage.setItem(WEBGL_FALLBACK_FLAG, '1');
+    sessionStorage.setItem('pm_webgl_fallback_done', '1');
+  } catch (e) {
+    console.error('[bootGame] Failed to persist WebGL fallback', e);
+  }
+  window.location.reload();
+  return true;
+};
+
 /**
  * Initializes and starts the Phaser game
  */
@@ -17673,19 +17698,15 @@ const bootGame = () => {
     game = createGame(requestedRenderer);
   } catch (error) {
     console.error('[bootGame] Failed to initialize game renderer', error);
-    const usingWebGL = requestedRenderer === Phaser.WEBGL || requestedRenderer === 2;
-    if (usingWebGL) {
-      try {
-        Account.settings.renderer = Phaser.CANVAS;
-        saveAccount();
-        localStorage.setItem(WEBGL_FALLBACK_FLAG, '1');
-      } catch (e) {
-        console.error('[bootGame] Failed to persist WebGL fallback', e);
-      }
-      window.location.reload();
+    if (isWebGLRequested(requestedRenderer)) {
+      triggerWebGLFallback('constructor-error');
       return;
     }
     throw error;
+  }
+
+  if (isWebGLRequested(requestedRenderer) && !hasUsableWebGL(game)) {
+    triggerWebGLFallback('webgl-unavailable');
   }
 };
 
@@ -28425,7 +28446,7 @@ class Settings {
     // Renderer
     settingsWindow.addSettingItem(
       __("(Renderer|Renderizador)"),
-      ["Auto", __("Canvas (Experimental)||Canvas (Experimental)"), "Webgl"],
+      ["Auto", __("Canvas||Canvas"), "Webgl"],
       Account.settings.renderer,
       index => {
         Account.settings.renderer = index;
@@ -44038,14 +44059,14 @@ class Editor {
       this.getCurrentChartNotes().forEach(note => {
         if (note.sprite) note.sprite.alpha = 1;
         if (note.holdParts) {
-          note.holdParts.body.alpha = 1;
+          if (note.holdParts.bodySegments) note.holdParts.bodySegments.forEach(seg => seg.alpha = 1);
           note.holdParts.end.alpha = 1;
         }
       });
       this.selectedNotes.forEach(note => {
         if (note.sprite) note.sprite.alpha = alpha;
         if (note.holdParts) {
-          note.holdParts.body.alpha = alpha;
+          if (note.holdParts.bodySegments) note.holdParts.bodySegments.forEach(seg => seg.alpha = alpha);
           note.holdParts.end.alpha = alpha;
         }
       });
@@ -45168,7 +45189,7 @@ class ChartRenderer {
         this.notesGroup.bringToTop(item.note.sprite);
       }
       if (item.note.holdParts) {
-        this.freezeBodyGroup.bringToTop(item.note.holdParts.body);
+        item.note.holdParts.bodySegments.forEach(seg => this.freezeBodyGroup.bringToTop(seg));
         this.freezeEndGroup.bringToTop(item.note.holdParts.end);
       }
     });
@@ -45232,7 +45253,7 @@ class ChartRenderer {
         this.notesGroup.bringToTop(item.note.sprite);
       }
       if (item.note.holdParts) {
-        this.freezeBodyGroup.bringToTop(item.note.holdParts.body);
+        item.note.holdParts.bodySegments.forEach(seg => this.freezeBodyGroup.bringToTop(seg));
         this.freezeEndGroup.bringToTop(item.note.holdParts.end);
       }
     });
@@ -45298,26 +45319,17 @@ class ChartRenderer {
    * @returns {number} Adjusted Y position of the note arrow
    */
   renderHoldNote(note, x, yPos, bodyHeight, now, beat, direction) {
+    const prefix = note.type === "2" ? "hold" : "roll";
+
+    const createBodySegment = () => {
+      const seg = game.add.sprite(-64, -64, `${prefix}_body`);
+      seg.anchor.y = 0;
+      seg.scale.y = direction === "rising" ? -1 : 1;
+      this.freezeBodyGroup.add(seg);
+      return seg;
+    };
+
     if (!note.holdParts) {
-      const prefix = note.type === "2" ? "hold" : "roll";
-
-      const getBody = () => {
-        const sprite = this.freezeBodyGroup.getFirstDead() || (() => {
-          const child = game.add.tileSprite(-64, -64, this.COLUMN_SIZE, 0, `${prefix}_body`);
-          if (direction === "rising") {
-            child.scale.y = -1;
-            child.anchor.y = 1;
-          } else {
-            child.anchor.y = 1;
-          }
-          this.freezeBodyGroup.add(child);
-          return child;
-        })();
-        sprite.reset(x, -64);
-        sprite.loadTexture(`${prefix}_body`);
-        return sprite;
-      };
-
       const getEnd = () => {
         const sprite = this.freezeEndGroup.getFirstDead() || (() => {
           const child = game.add.sprite(0, 0);
@@ -45335,7 +45347,10 @@ class ChartRenderer {
         return sprite;
       };
 
-      note.holdParts = { body: getBody(), end: getEnd() };
+      note.holdParts = { bodySegments: [createBodySegment()], end: getEnd() };
+      const bodyFrame = note.holdParts.bodySegments[0]._frame;
+      note.holdParts.bodyTileW = (bodyFrame && bodyFrame.width) || this.COLUMN_SIZE;
+      note.holdParts.bodyTileH = (bodyFrame && bodyFrame.height) || this.COLUMN_SIZE;
       note.holdActive = false;
     }
 
@@ -45384,25 +45399,16 @@ class ChartRenderer {
     }
 
     let spritesVisible = !note.finish;
-
     let freezeYPos = Math.floor(yPos);
-    let freezeHeight = Math.floor(visibleHeight);
+    let freezeHeight = Math.max(0, Math.floor(visibleHeight));
 
-    if (direction === "falling") {
-      note.holdParts.body.y = freezeYPos;
-      note.holdParts.body.height = freezeHeight;
-      note.holdParts.end.y = freezeYPos - freezeHeight;
-    } else {
-      note.holdParts.body.y = freezeYPos;
-      note.holdParts.body.height = freezeHeight;
-      note.holdParts.end.y = freezeYPos + freezeHeight;
-    }
+    const segments = note.holdParts.bodySegments;
+    const tileW = note.holdParts.bodyTileW;
+    const tileH = Math.max(1, note.holdParts.bodyTileH || this.COLUMN_SIZE);
+    const needed = Math.max(1, Math.ceil(freezeHeight / tileH));
 
-    note.holdParts.body.visible = spritesVisible;
-    note.holdParts.end.visible = spritesVisible;
-
-    if (note.sprite) {
-      note.sprite.visible = !isActive && spritesVisible;
+    while (segments.length < needed) {
+      segments.push(createBodySegment());
     }
 
     const frame = isActive ? 1 : 0;
@@ -45410,13 +45416,38 @@ class ChartRenderer {
     const tint = note.miss ? this.INACTIVE_COLOR : baseColor;
     const alpha = note.miss ? 0.8 : 1;
 
-    note.holdParts.body.frame = frame;
+    const farEnd = direction === "falling" ? (freezeYPos - freezeHeight) : (freezeYPos + freezeHeight);
+
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i];
+      if (i >= needed || !spritesVisible || freezeHeight <= 0) {
+        seg.visible = false;
+        continue;
+      }
+      const h = Math.min(tileH, freezeHeight - i * tileH);
+      seg.x = x;
+      seg.y = direction === "falling" ? (farEnd + i * tileH) : (farEnd - i * tileH);
+      seg.scale.y = direction === "rising" ? -1 : 1;
+      seg.frame = frame;
+      seg.crop(h < tileH ? new Phaser.Rectangle(0, 0, tileW, h) : null);
+      seg.visible = true;
+      seg.tint = tint;
+      seg.alpha = alpha;
+    }
+
+    if (direction === "falling") {
+      note.holdParts.end.y = freezeYPos - freezeHeight;
+    } else {
+      note.holdParts.end.y = freezeYPos + freezeHeight;
+    }
+
+    note.holdParts.end.visible = spritesVisible;
+    if (note.sprite) {
+      note.sprite.visible = !isActive && spritesVisible;
+    }
+
     note.holdParts.end.frame = frame;
-
-    note.holdParts.body.tint = tint;
     note.holdParts.end.tint = tint;
-
-    note.holdParts.body.alpha = alpha;
     note.holdParts.end.alpha = alpha;
 
     return yPos;
@@ -45595,21 +45626,21 @@ class ChartRenderer {
     if (note.sprite) {
       if (forever) {
         note.sprite.destroy();
-        note.sprite = null;
-        if (note.holdParts) {
-          note.holdParts.body.destroy();
-          note.holdParts.end.destroy();
-          note.holdParts = null;
-        }
       } else {
         note.sprite.kill();
-        note.sprite = null;
-        if (note.holdParts) {
-          note.holdParts.body.kill();
-          note.holdParts.end.kill();
-          note.holdParts = null;
-        }
       }
+      note.sprite = null;
+    }
+    if (note.holdParts) {
+      if (note.holdParts.bodySegments) {
+        note.holdParts.bodySegments.forEach(seg => seg.destroy());
+      }
+      if (forever) {
+        note.holdParts.end.destroy();
+      } else {
+        note.holdParts.end.kill();
+      }
+      note.holdParts = null;
     }
   }
   

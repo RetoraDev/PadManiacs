@@ -472,7 +472,7 @@ class Settings {
     // Renderer
     settingsWindow.addSettingItem(
       __("(Renderer|Renderizador)"),
-      ["Auto", __("Canvas (Experimental)||Canvas (Experimental)"), "Webgl"],
+      ["Auto", __("Canvas||Canvas"), "Webgl"],
       Account.settings.renderer,
       index => {
         Account.settings.renderer = index;
