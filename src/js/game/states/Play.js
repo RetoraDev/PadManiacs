@@ -588,6 +588,12 @@ class Play {
     this.hudFlashShape = game.add.sprite(game.width / 2, game.height / 2, 'ui_hud_flash_shape');
     this.hudFlashShape.anchor.set(0.5);
     this.hudFlashShape.alpha = 0;
+
+    /** @type {boolean} Whether the HUD flash pulse is currently active */
+    this._hudFlashActive = false;
+    /** @type {?Phaser.TimerEvent} Timer scheduling the next HUD flash pulse */
+    this._hudFlashTimer = null;
+
     this.hud.addChild(this.hudFlashShape);
     
     /** @type {Phaser.Sprite} Top HUD strip */
@@ -718,7 +724,9 @@ class Play {
   }
 
   setupSongTemperature() {
-    const meter = new AudioTemperatureMeter(this, this.getAudioAnalyserSource(), this.song.chart);
+    if (!Account.settings.enableTemperature) return;
+
+    const meter = new AudioTemperatureMeter(this, this.getAudioAnalyserSource());
 
     meter.onHighTemperature.add(() => {
       this.startHudFlash();
@@ -923,21 +931,59 @@ class Play {
    * Starts the pulsing HUD flash effect synced to the song's beat.
    */
   startHudFlash() {
-    this.hudFlashShape.alpha = 1;
-    
-    const interval = this.player.renderer.beatToSec(1) * 1000;
-    
-    game.add.tween(this.hudFlashShape).to({ alpha: 0 }, interval, Phaser.Easing.Quadratic.Out, true).repeat(-1);
-    game.add.tween(this.hudFlashShape.scale).to({ x: 0.9, y: 0.9 }, interval, Phaser.Easing.Quadratic.Out, true).repeat(-1);
+    this._hudFlashActive = true;
+
+    if (this._hudFlashTimer) {
+      game.time.events.remove(this._hudFlashTimer);
+      this._hudFlashTimer = null;
+    }
+
+    this._pulseHudFlash();
   }
-  
+
   /**
-   * Stops the HUD flash effect and fades the flash shape away.
+   * Runs one HUD flash pulse, then schedules the next one using the current BPM.
+   * Re-reading the beat length each pulse keeps the effect in time across BPM changes.
+   */
+  _pulseHudFlash() {
+    if (!this._hudFlashActive) return;
+
+    game.tweens.removeFrom(this.hudFlashShape);
+    game.tweens.removeFrom(this.hudFlashShape.scale);
+
+    let interval = 500;
+    if (this.player && this.player.renderer) {
+      const currentBeat = this.getCurrentTime().beat;
+      const beatSeconds = this.player.renderer.beatToSec(currentBeat + 1) - this.player.renderer.beatToSec(currentBeat);
+      if (isFinite(beatSeconds) && beatSeconds > 0) interval = beatSeconds * 1000;
+    }
+    interval = Math.max(50, interval);
+
+    this.hudFlashShape.alpha = 1;
+    this.hudFlashShape.scale.set(1, 1);
+
+    game.add.tween(this.hudFlashShape).to({ alpha: 0 }, interval, Phaser.Easing.Quadratic.Out, true);
+    game.add.tween(this.hudFlashShape.scale).to({ x: 0.9, y: 0.9 }, interval, Phaser.Easing.Quadratic.Out, true);
+
+    this._hudFlashTimer = game.time.events.add(interval, this._pulseHudFlash, this);
+  }
+
+  /**
+   * Stops the pulsing HUD flash effect and fades the flash shape away.
    */
   stopHudFlash() {
+    this._hudFlashActive = false;
+
+    if (this._hudFlashTimer) {
+      game.time.events.remove(this._hudFlashTimer);
+      this._hudFlashTimer = null;
+    }
+
     game.tweens.removeFrom(this.hudFlashShape);
+    game.tweens.removeFrom(this.hudFlashShape.scale);
+
     game.add.tween(this.hudFlashShape).to({ alpha: 0 }, 100, Phaser.Easing.Quadratic.Out, true);
-    game.add.tween(this.hudFlashShape.scale).to({ x: 1, y: 1 }, 100, Phaser.Easing.Quadratic.Out, true).repeat(-1);
+    game.add.tween(this.hudFlashShape.scale).to({ x: 1, y: 1 }, 100, Phaser.Easing.Quadratic.Out, true);
   }
   
   /**
@@ -1959,7 +2005,7 @@ class Play {
     
     const { now, beat } = this.player.update();
     
-    if (this.started && Account.settings.enableTemperature) {
+    if (this.started && Account.settings.enableTemperature && this.temperature) {
       this.temperature.update(now, beat);
     }
     
@@ -2011,11 +2057,21 @@ class Play {
         // TODO: Restore window title to "PadManiacs" (NW.js/pywebview)
       } catch (e) {}
     }
-    
     if (this._bgEffectTimer) {
       clearInterval(this._bgEffectTimer);
       this._bgEffectTimer = null;
     }
+
+    this._hudFlashActive = false;
+    if (this._hudFlashTimer) {
+      game.time.events.remove(this._hudFlashTimer);
+      this._hudFlashTimer = null;
+    }
+    if (this.hudFlashShape) {
+      game.tweens.removeFrom(this.hudFlashShape);
+      game.tweens.removeFrom(this.hudFlashShape.scale);
+    }
+
     
     if (this.audio && this.audioEndListener) {
       this.audio.removeEventListener("ended", this.audioEndListener);

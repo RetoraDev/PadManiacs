@@ -106,48 +106,79 @@ class AudioTemperatureMeter {
         this.analyser = this.audioContext ? this.audioContext.createAnalyser() : null;
         if (!this.analyser) return;
         this.analyser.fftSize = 256;
-        this.bufferLength = this.analyser.frequencyBinCount;
-        this.dataArray = new Uint8Array(this.bufferLength);
+        /** @type {Uint8Array} Buffer receiving time-domain samples for RMS loudness */
+        this.timeDataArray = new Uint8Array(this.analyser.fftSize);
         const sourceNode = this.audio.getOutputNode ? this.audio.getOutputNode() : this.audio.sourceNode;
-        if (sourceNode && sourceNode.connect) sourceNode.connect(this.analyser);
+        if (!sourceNode || !sourceNode.connect) {
+          this.analyser = null;
+          this.timeDataArray = null;
+          return;
+        }
+        sourceNode.connect(this.analyser);
         // no destination connection: avoid double audio
         this._ownsAudioContext = false;
+        this._resumeAudioContext();
         return;
       }
 
       /** @type {AudioContext} Web Audio context backing the analyser */
       this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
-      /** @type {AnalyserNode} Sine/frequency analyser reading loudness */
+      this._ownsAudioContext = true;
+      /** @type {AnalyserNode} Time-domain analyser reading loudness */
       this.analyser = this.audioContext.createAnalyser();
       this.analyser.fftSize = 256;
-      /** @type {number} Number of frequency bins in the analyser */
-      this.bufferLength = this.analyser.frequencyBinCount;
-      /** @type {Uint8Array} Buffer receiving the frequency data */
-      this.dataArray = new Uint8Array(this.bufferLength);
+      /** @type {Uint8Array} Buffer receiving time-domain samples for RMS loudness */
+      this.timeDataArray = new Uint8Array(this.analyser.fftSize);
 
       const source = this.audioContext.createMediaElementSource(this.audio);
       source.connect(this.analyser);
       this.analyser.connect(this.audioContext.destination);
-      this._ownsAudioContext = true;
+      this._resumeAudioContext();
     } catch (error) {
-      // console.warn("Volume detection not available");
+      // Volume detection unavailable; keep getVolume neutral.
+      this.analyser = null;
+      this.timeDataArray = null;
     }
   }
   
   /**
-   * Returns the current normalized loudness of the audio stream.
-   * Falls back to a neutral 0.5 when no analyser is available.
+   * Resumes the analyser's audio context if the browser suspended it.
+   * Used mainly for the Audio Tag path, where a new context starts suspended
+   * until a user gesture and would otherwise report false silence.
+   */
+  _resumeAudioContext() {
+    if (!this.audioContext || !this.audioContext.resume) return;
+    if (this.audioContext.state !== 'suspended') return;
+
+    try {
+      const pending = this.audioContext.resume();
+      if (pending && pending.catch) pending.catch(function () {});
+    } catch (error) {
+      // Context may not be resumable yet; getVolume falls back to neutral.
+    }
+  }
+
+  /**
+   * Returns the current normalized RMS loudness of the audio stream.
+   * Falls back to a neutral 0.5 when no analyser is available or the audio
+   * context is not running, so a suspended context cannot fake silence.
    * @returns {number} Normalized volume from 0 to 1
    */
   getVolume() {
-    if (!this.analyser || !this.dataArray) return 0.5;
-    
-    this.analyser.getByteFrequencyData(this.dataArray);
-    let sum = 0;
-    for (let i = 0; i < this.bufferLength; i++) {
-      sum += this.dataArray[i] / 255;
+    if (!this.analyser || !this.timeDataArray) return 0.5;
+
+    if (this.audioContext && this.audioContext.state !== 'running') {
+      this._resumeAudioContext();
+      return 0.5;
     }
-    return sum / this.bufferLength;
+
+    this.analyser.getByteTimeDomainData(this.timeDataArray);
+    let sum = 0;
+    for (let i = 0; i < this.timeDataArray.length; i++) {
+      const sample = (this.timeDataArray[i] - 128) / 128;
+      sum += sample * sample;
+    }
+    return Math.sqrt(sum / this.timeDataArray.length);
   }
   
   /**

@@ -5,7 +5,7 @@
  * 
  * Source: https://github.com/RetoraDev/PadManiacs
  * Version: v1.3.0 dev
- * Build: 12/15/2026, 3:23:50 PM
+ * Build: 12/15/2026, 4:22:23 PM
  * Platform: Development
  * Debug: false
  * Minified: false
@@ -35851,6 +35851,12 @@ class Play {
     this.hudFlashShape = game.add.sprite(game.width / 2, game.height / 2, 'ui_hud_flash_shape');
     this.hudFlashShape.anchor.set(0.5);
     this.hudFlashShape.alpha = 0;
+
+    /** @type {boolean} Whether the HUD flash pulse is currently active */
+    this._hudFlashActive = false;
+    /** @type {?Phaser.TimerEvent} Timer scheduling the next HUD flash pulse */
+    this._hudFlashTimer = null;
+
     this.hud.addChild(this.hudFlashShape);
     
     /** @type {Phaser.Sprite} Top HUD strip */
@@ -35981,7 +35987,9 @@ class Play {
   }
 
   setupSongTemperature() {
-    const meter = new AudioTemperatureMeter(this, this.getAudioAnalyserSource(), this.song.chart);
+    if (!Account.settings.enableTemperature) return;
+
+    const meter = new AudioTemperatureMeter(this, this.getAudioAnalyserSource());
 
     meter.onHighTemperature.add(() => {
       this.startHudFlash();
@@ -36186,21 +36194,59 @@ class Play {
    * Starts the pulsing HUD flash effect synced to the song's beat.
    */
   startHudFlash() {
-    this.hudFlashShape.alpha = 1;
-    
-    const interval = this.player.renderer.beatToSec(1) * 1000;
-    
-    game.add.tween(this.hudFlashShape).to({ alpha: 0 }, interval, Phaser.Easing.Quadratic.Out, true).repeat(-1);
-    game.add.tween(this.hudFlashShape.scale).to({ x: 0.9, y: 0.9 }, interval, Phaser.Easing.Quadratic.Out, true).repeat(-1);
+    this._hudFlashActive = true;
+
+    if (this._hudFlashTimer) {
+      game.time.events.remove(this._hudFlashTimer);
+      this._hudFlashTimer = null;
+    }
+
+    this._pulseHudFlash();
   }
-  
+
   /**
-   * Stops the HUD flash effect and fades the flash shape away.
+   * Runs one HUD flash pulse, then schedules the next one using the current BPM.
+   * Re-reading the beat length each pulse keeps the effect in time across BPM changes.
+   */
+  _pulseHudFlash() {
+    if (!this._hudFlashActive) return;
+
+    game.tweens.removeFrom(this.hudFlashShape);
+    game.tweens.removeFrom(this.hudFlashShape.scale);
+
+    let interval = 500;
+    if (this.player && this.player.renderer) {
+      const currentBeat = this.getCurrentTime().beat;
+      const beatSeconds = this.player.renderer.beatToSec(currentBeat + 1) - this.player.renderer.beatToSec(currentBeat);
+      if (isFinite(beatSeconds) && beatSeconds > 0) interval = beatSeconds * 1000;
+    }
+    interval = Math.max(50, interval);
+
+    this.hudFlashShape.alpha = 1;
+    this.hudFlashShape.scale.set(1, 1);
+
+    game.add.tween(this.hudFlashShape).to({ alpha: 0 }, interval, Phaser.Easing.Quadratic.Out, true);
+    game.add.tween(this.hudFlashShape.scale).to({ x: 0.9, y: 0.9 }, interval, Phaser.Easing.Quadratic.Out, true);
+
+    this._hudFlashTimer = game.time.events.add(interval, this._pulseHudFlash, this);
+  }
+
+  /**
+   * Stops the pulsing HUD flash effect and fades the flash shape away.
    */
   stopHudFlash() {
+    this._hudFlashActive = false;
+
+    if (this._hudFlashTimer) {
+      game.time.events.remove(this._hudFlashTimer);
+      this._hudFlashTimer = null;
+    }
+
     game.tweens.removeFrom(this.hudFlashShape);
+    game.tweens.removeFrom(this.hudFlashShape.scale);
+
     game.add.tween(this.hudFlashShape).to({ alpha: 0 }, 100, Phaser.Easing.Quadratic.Out, true);
-    game.add.tween(this.hudFlashShape.scale).to({ x: 1, y: 1 }, 100, Phaser.Easing.Quadratic.Out, true).repeat(-1);
+    game.add.tween(this.hudFlashShape.scale).to({ x: 1, y: 1 }, 100, Phaser.Easing.Quadratic.Out, true);
   }
   
   /**
@@ -37222,7 +37268,7 @@ class Play {
     
     const { now, beat } = this.player.update();
     
-    if (this.started && Account.settings.enableTemperature) {
+    if (this.started && Account.settings.enableTemperature && this.temperature) {
       this.temperature.update(now, beat);
     }
     
@@ -37274,11 +37320,21 @@ class Play {
         // TODO: Restore window title to "PadManiacs" (NW.js/pywebview)
       } catch (e) {}
     }
-    
     if (this._bgEffectTimer) {
       clearInterval(this._bgEffectTimer);
       this._bgEffectTimer = null;
     }
+
+    this._hudFlashActive = false;
+    if (this._hudFlashTimer) {
+      game.time.events.remove(this._hudFlashTimer);
+      this._hudFlashTimer = null;
+    }
+    if (this.hudFlashShape) {
+      game.tweens.removeFrom(this.hudFlashShape);
+      game.tweens.removeFrom(this.hudFlashShape.scale);
+    }
+
     
     if (this.audio && this.audioEndListener) {
       this.audio.removeEventListener("ended", this.audioEndListener);
@@ -46195,48 +46251,79 @@ class AudioTemperatureMeter {
         this.analyser = this.audioContext ? this.audioContext.createAnalyser() : null;
         if (!this.analyser) return;
         this.analyser.fftSize = 256;
-        this.bufferLength = this.analyser.frequencyBinCount;
-        this.dataArray = new Uint8Array(this.bufferLength);
+        /** @type {Uint8Array} Buffer receiving time-domain samples for RMS loudness */
+        this.timeDataArray = new Uint8Array(this.analyser.fftSize);
         const sourceNode = this.audio.getOutputNode ? this.audio.getOutputNode() : this.audio.sourceNode;
-        if (sourceNode && sourceNode.connect) sourceNode.connect(this.analyser);
+        if (!sourceNode || !sourceNode.connect) {
+          this.analyser = null;
+          this.timeDataArray = null;
+          return;
+        }
+        sourceNode.connect(this.analyser);
         // no destination connection: avoid double audio
         this._ownsAudioContext = false;
+        this._resumeAudioContext();
         return;
       }
 
       /** @type {AudioContext} Web Audio context backing the analyser */
       this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
-      /** @type {AnalyserNode} Sine/frequency analyser reading loudness */
+      this._ownsAudioContext = true;
+      /** @type {AnalyserNode} Time-domain analyser reading loudness */
       this.analyser = this.audioContext.createAnalyser();
       this.analyser.fftSize = 256;
-      /** @type {number} Number of frequency bins in the analyser */
-      this.bufferLength = this.analyser.frequencyBinCount;
-      /** @type {Uint8Array} Buffer receiving the frequency data */
-      this.dataArray = new Uint8Array(this.bufferLength);
+      /** @type {Uint8Array} Buffer receiving time-domain samples for RMS loudness */
+      this.timeDataArray = new Uint8Array(this.analyser.fftSize);
 
       const source = this.audioContext.createMediaElementSource(this.audio);
       source.connect(this.analyser);
       this.analyser.connect(this.audioContext.destination);
-      this._ownsAudioContext = true;
+      this._resumeAudioContext();
     } catch (error) {
-      // console.warn("Volume detection not available");
+      // Volume detection unavailable; keep getVolume neutral.
+      this.analyser = null;
+      this.timeDataArray = null;
     }
   }
   
   /**
-   * Returns the current normalized loudness of the audio stream.
-   * Falls back to a neutral 0.5 when no analyser is available.
+   * Resumes the analyser's audio context if the browser suspended it.
+   * Used mainly for the Audio Tag path, where a new context starts suspended
+   * until a user gesture and would otherwise report false silence.
+   */
+  _resumeAudioContext() {
+    if (!this.audioContext || !this.audioContext.resume) return;
+    if (this.audioContext.state !== 'suspended') return;
+
+    try {
+      const pending = this.audioContext.resume();
+      if (pending && pending.catch) pending.catch(function () {});
+    } catch (error) {
+      // Context may not be resumable yet; getVolume falls back to neutral.
+    }
+  }
+
+  /**
+   * Returns the current normalized RMS loudness of the audio stream.
+   * Falls back to a neutral 0.5 when no analyser is available or the audio
+   * context is not running, so a suspended context cannot fake silence.
    * @returns {number} Normalized volume from 0 to 1
    */
   getVolume() {
-    if (!this.analyser || !this.dataArray) return 0.5;
-    
-    this.analyser.getByteFrequencyData(this.dataArray);
-    let sum = 0;
-    for (let i = 0; i < this.bufferLength; i++) {
-      sum += this.dataArray[i] / 255;
+    if (!this.analyser || !this.timeDataArray) return 0.5;
+
+    if (this.audioContext && this.audioContext.state !== 'running') {
+      this._resumeAudioContext();
+      return 0.5;
     }
-    return sum / this.bufferLength;
+
+    this.analyser.getByteTimeDomainData(this.timeDataArray);
+    let sum = 0;
+    for (let i = 0; i < this.timeDataArray.length; i++) {
+      const sample = (this.timeDataArray[i] - 128) / 128;
+      sum += sample * sample;
+    }
+    return Math.sqrt(sum / this.timeDataArray.length);
   }
   
   /**
