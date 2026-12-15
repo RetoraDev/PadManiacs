@@ -7,15 +7,19 @@
  * @param {number} [y=75] - Initial vertical position of the keyboard sprite
  * @features
  * Renders a texture-based keyboard with individually mapped keys
+ * Navigates keys with the dpad or arrow keys and a blinking cursor
+ * Types with A, erases with B, confirms with START, toggles caps with SELECT
  * Highlights the currently active key and shift state
  * Supports symbol and shift toggle keys plus action keys
  * Sends typed input to the window's focused element
  * @description
  * OnScreenKeyboard is a full character keyboard rendered as a Phaser sprite whose
- * keys are defined as rectangles over the 'ui_keyboard' texture. It updates its
- * highlight based on the active pointer or a mapped gamepad shortcut and routes
- * typed characters through onDown/onUp signals to any focused element that exposes
- * a receiveInput function.
+ * keys are defined as rectangles over the 'ui_keyboard' texture. A blinking cursor
+ * selects a key, moved with the dpad or arrow keys. The A button presses the selected
+ * key, B erases, START confirms, and SELECT toggles caps lock. Typed input is routed
+ * through onDown/onUp signals to any focused element that exposes a receiveInput
+ * function. A first highlight pass draws the blinking cursor and a second pass draws
+ * the white box on the key currently held down.
  * @example
  * // Modding usage example
  * const keyboard = new OnScreenKeyboard(60, 75);
@@ -92,7 +96,11 @@ class OnScreenKeyboard extends Phaser.Sprite {
       'shift': this.toggleShift
     };
     
-    /** @type {Phaser.Graphics} Graphics object that draws the pressed key highlight */
+    /** @type {Phaser.Graphics} First pass: blinking cursor drawn on the selected key */
+    this.cursor = game.add.graphics(0, 0);
+    this.addChild(this.cursor);
+    
+    /** @type {Phaser.Graphics} Second pass: white box drawn on the key being held down */
     this.highlight = game.add.graphics(0, 0);
     this.addChild(this.highlight);
     
@@ -103,6 +111,12 @@ class OnScreenKeyboard extends Phaser.Sprite {
     this.activeKey = null;
     /** @type {?Object} The key pressed via the physical keyboard */
     this.keyboardKey = null;
+    /** @type {?Object} The key currently selected by the navigation cursor */
+    this.cursorKey = this.keys.find(key => !key.gamepad && key.width > 0 && key.height > 0) || null;
+    /** @type {?Object} The key held down with the gamepad A or B button */
+    this.heldGamepadKey = null;
+    /** @type {?Object} Direct gamepad/touch state from the previous frame */
+    this.directPrev = null;
     /** @type {boolean} Shift state from the previous frame */
     this.previousShiftState = false;
     /** @type {?Object} Active key from the previous frame */
@@ -128,11 +142,24 @@ class OnScreenKeyboard extends Phaser.Sprite {
   
   /**
    * Registers keyboard listeners that map physical key presses to keyboard keys.
+   * Arrow keys move the navigation cursor instead of typing.
    */
   addListeners() {
     inputManager.keyboardListener.onDown.add((_, event) => {
+      const direction = {
+        ArrowUp: 'up',
+        ArrowDown: 'down',
+        ArrowLeft: 'left',
+        ArrowRight: 'right'
+      }[event.key];
+      
+      if (direction) {
+        this.moveCursor(direction);
+        return;
+      }
+      
       // Press the corresponding key
-      const key = this.keys.find(k => !k.gamepad && k.code == event.key);
+      const key = this.keys.find(k => !k.gamepad && (k.code == event.key || k.char == event.key));
       
       if (key) {
         this.keyboardKey = key;
@@ -140,6 +167,208 @@ class OnScreenKeyboard extends Phaser.Sprite {
     });
     
     inputManager.keyboardListener.onUp.add(() => this.keyboardKey = null);
+  }
+  
+  /**
+   * Reads the physical gamepad and touch directions without keyboard-mapped actions.
+   * Keyboard letters are excluded so typing does not also move the cursor.
+   * @returns {Object<string, boolean>} Direct held state for the menu actions
+   */
+  getDirectHeld() {
+    const actions = ['up', 'down', 'left', 'right', 'a', 'b', 'select', 'start'];
+    let pads = [];
+    
+    if (typeof gamepad != 'undefined' && gamepad) {
+      pads = gamepad.gamepads || [gamepad];
+    }
+    
+    const state = {};
+    
+    actions.forEach(action => {
+      state[action] = pads.some(pad =>
+        (pad.gamepadState && pad.gamepadState[action]) ||
+        (typeof pad.isTouchControlled == 'function' && pad.isTouchControlled(action) && pad.held[action])
+      );
+    });
+    
+    return state;
+  }
+  
+  /**
+   * Keeps the cursor on a key that exists in the current layout.
+   */
+  ensureCursorKey() {
+    const keys = this.keys.filter(key => !key.gamepad && key.width > 0 && key.height > 0);
+    
+    if (!keys.includes(this.cursorKey)) {
+      this.cursorKey = keys[0] || null;
+    }
+  }
+  
+  /**
+   * Applies edge-triggered dpad, face button, and touch controller actions.
+   */
+  handleDirectInput() {
+    const held = this.getDirectHeld();
+    const prev = this.directPrev;
+    
+    if (!prev) {
+      this.directPrev = held;
+      return;
+    }
+    
+    const busy = held.a || held.b;
+    
+    if (!busy && !prev.a && !prev.b) {
+      if (held.up && !prev.up) this.moveCursor('up');
+      if (held.down && !prev.down) this.moveCursor('down');
+      if (held.left && !prev.left) this.moveCursor('left');
+      if (held.right && !prev.right) this.moveCursor('right');
+      if (held.select && !prev.select) this.toggleShift();
+      if (held.start && !prev.start) this.confirmInput();
+    }
+    
+    if (held.b) {
+      if (!prev.b) this.heldGamepadKey = this.getEraseKey();
+    } else if (held.a) {
+      if (!prev.a) this.heldGamepadKey = this.cursorKey;
+    } else {
+      this.heldGamepadKey = null;
+    }
+    
+    this.directPrev = held;
+  }
+  
+  /**
+   * Confirms the focused element, matching the START button behavior.
+   */
+  confirmInput() {
+    if (window.focusedElement && typeof window.focusedElement.confirm == 'function') {
+      window.focusedElement.confirm();
+    }
+  }
+  
+  /**
+   * Finds the erase key used by the B button.
+   * @returns {?Object} The erase key definition, or null
+   */
+  getEraseKey() {
+    return this.keys.find(key => key.action == 'erase') || null;
+  }
+  
+  /**
+   * Moves the navigation cursor to the nearest key in a direction.
+   * @param {string} direction - One of 'up', 'down', 'left', or 'right'
+   */
+  moveCursor(direction) {
+    const keys = this.keys.filter(key => !key.gamepad && key.width > 0 && key.height > 0);
+    
+    if (!keys.length) return;
+    
+    if (!this.cursorKey || !keys.includes(this.cursorKey)) {
+      this.cursorKey = keys[0];
+      return;
+    }
+    
+    const current = this.cursorKey;
+    const cx = current.left + current.width / 2;
+    const cy = current.top + current.height / 2;
+    let best = null;
+    let bestScore = Infinity;
+    
+    keys.forEach(key => {
+      if (key === current) return;
+      
+      const kx = key.left + key.width / 2;
+      const ky = key.top + key.height / 2;
+      let primary;
+      let secondary;
+      
+      switch (direction) {
+        case 'left':
+          primary = cx - kx;
+          secondary = Math.abs(ky - cy);
+          break;
+        case 'right':
+          primary = kx - cx;
+          secondary = Math.abs(ky - cy);
+          break;
+        case 'up':
+          primary = cy - ky;
+          secondary = Math.abs(kx - cx);
+          break;
+        case 'down':
+          primary = ky - cy;
+          secondary = Math.abs(kx - cx);
+          break;
+        default:
+          return;
+      }
+      
+      if (primary <= 0) return;
+      
+      const score = primary + secondary * 2;
+      
+      if (score < bestScore) {
+        bestScore = score;
+        best = key;
+      }
+    });
+    
+    if (best) this.cursorKey = best;
+  }
+  
+  /**
+   * Returns whether a key can be pressed in the active symbol layer.
+   * @param {?Object} key - The key definition to test
+   * @returns {boolean} True when the key is valid for the current layer
+   */
+  isKeyActive(key) {
+    if (!key) return false;
+    
+    const symbolActions = ['symbol', 'erase', 'enter', 'left', 'right', 'up', 'down', 'shift'];
+    
+    return !(this.symbol && !symbolActions.includes(key.action) && !key.symbol);
+  }
+  
+  /**
+   * Second pass: draws the white box on the held key and the active shift keys.
+   */
+  drawHighlight() {
+    this.highlight.clear();
+    
+    if (this.isKeyActive(this.activeKey)) {
+      this.highlight.beginFill(this.tint, 1);
+      this.highlight.drawRect(this.activeKey.left, this.activeKey.top, this.activeKey.width, this.activeKey.height);
+      this.highlight.endFill();
+    }
+    
+    if (this.shift) {
+      this.keys.filter(key => key.action == 'shift').forEach(key => {
+        this.highlight.beginFill(this.tint, 0.8);
+        this.highlight.drawRect(key.left, key.top, key.width, key.height);
+        this.highlight.endFill();
+      });
+    }
+  }
+  
+  /**
+   * First pass: draws the blinking cursor on the selected key.
+   */
+  drawCursor() {
+    this.cursor.clear();
+    
+    if (!this.cursorKey) return;
+    
+    const alpha = 0.7 + 0.2 * Math.sin(game.time.now * 0.006);
+    
+    this.cursor.lineStyle(1, 0xffffff, alpha);
+    this.cursor.drawRect(
+      this.cursorKey.left + 0.5,
+      this.cursorKey.top + 0.5,
+      this.cursorKey.width - 1,
+      this.cursorKey.height - 1
+    );
   }
   
   /**
@@ -245,50 +474,39 @@ class OnScreenKeyboard extends Phaser.Sprite {
   }
   
   /**
-   * Tracks the active key from the pointer or keyboard and redraws the highlight.
+   * Polls input, executes pressed keys, and redraws the cursor and highlight.
    * Call every frame while the keyboard is on screen.
    */
   update() {
+    this.ensureCursorKey();
+    this.handleDirectInput();
+    
+    if (this.game === null || this.destroyPhase) return;
+    
     const pointer = game.input.activePointer;
     
     if (pointer.isDown) {
       this.activeKey = this.getKeyUnderPointer(pointer);
-    } else {
+      this.heldGamepadKey = null;
+    } else if (this.keyboardKey) {
       this.activeKey = this.keyboardKey;
+      this.heldGamepadKey = null;
+    } else {
+      this.activeKey = this.heldGamepadKey;
     }
     
-    if (this.keyboardKey) console.log(this.activeKey.code)
-    
-    this.keys.forEach(key => {
-      if (key.shortcut && gamepad.lastInputSource != 'keyboard' && gamepad.pressed[key.shortcut]) {
-        this.activeKey = key;
-      } 
-    });
-    
     if (this.activeKey != this.previousActiveKey) {
-      this.highlight.clear();
-      
-      const symbolActions = ["symbol", "erase", "enter", "left", "right", "up", "down", "shift"];
-    
-      if (this.activeKey && !(this.symbol && !symbolActions.includes(this.activeKey.action) && !this.activeKey.symbol)) {
-        this.highlight.beginFill(this.tint, 1);
-        this.highlight.drawRect(this.activeKey.left, this.activeKey.top, this.activeKey.width, this.activeKey.height);
-        this.highlight.endFill();
+      if (this.isKeyActive(this.activeKey)) {
         this.onKeyDown(this.activeKey);
       } else {
         this.onKeyUp(this.previousActiveKey);
       }
     }
     
-    if (this.shift) {
-      const shiftKeys = this.keys.filter(key => key.action == 'shift');
-      
-      shiftKeys.forEach(key => {
-        this.highlight.beginFill(this.tint, 0.8);
-        this.highlight.drawRect(key.left, key.top, key.width, key.height);
-        this.highlight.endFill();
-      });
-    }
+    if (this.game === null || this.destroyPhase) return;
+    
+    this.drawCursor();
+    this.drawHighlight();
     
     this.previousShiftState = this.shift;
     this.previousActiveKey = this.activeKey;

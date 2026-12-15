@@ -1861,6 +1861,8 @@ class CharacterSelect {
           this.showHomeUI();
         } else {
           notifications.show(__("Character name already exists||El nombre del personaje ya existe"));
+          nameText.destroy();
+          keyboard.destroy();
           this.navigationHint.updateHints('general');
           this.creationNameCharacter(callback);
         }

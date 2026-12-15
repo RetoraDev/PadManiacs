@@ -91,23 +91,37 @@ class AllPads extends Gamepad {
       });
     });
     
-    this.keys.forEach(key => {
-      if (this.pressed[key]) {
-        this.signals.pressed[key].dispatch(key);
-      }
-      if (this.released[key]) {
-        this.signals.released[key].dispatch(key);
-      }
-    });
+    // While a text field is focused, the on-screen keyboard owns the gamepad.
+    // Suppress the merged state so menus and carousels do not also react.
+    const captured = !!window.focusedElement;
     
-    // Dispatch 'any' signals
-    if (anyPressed) this.signals.pressed.any.dispatch(anyPressed);
-    if (anyReleased) this.signals.released.any.dispatch(anyReleased);
+    if (!captured) {
+      this.keys.forEach(key => {
+        if (this.pressed[key]) {
+          this.signals.pressed[key].dispatch(key);
+        }
+        if (this.released[key]) {
+          this.signals.released[key].dispatch(key);
+        }
+      });
+      
+      // Dispatch 'any' signals
+      if (anyPressed) this.signals.pressed.any.dispatch(anyPressed);
+      if (anyReleased) this.signals.released.any.dispatch(anyReleased);
+    }
     
     // Update 'any' states
-    this.pressed.any = anyPressed;
-    this.released.any = anyReleased;
-    this.held.any = anyHeld;
+    this.pressed.any = captured ? false : anyPressed;
+    this.released.any = captured ? false : anyReleased;
+    this.held.any = captured ? false : anyHeld;
+    
+    if (captured) {
+      this.keys.forEach(key => {
+        this.held[key] = false;
+        this.pressed[key] = false;
+        this.released[key] = false;
+      });
+    }
   }
   
   /** Disabled: remapping is handled by the underlying Gamepad instances. */
