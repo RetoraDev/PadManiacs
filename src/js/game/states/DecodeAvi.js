@@ -223,21 +223,18 @@ class DecodeAvi {
           (done + 1) / fileNames.length
         );
       } else {
-      let bytes;
-      
-      if (this.song.files) {
-        bytes = new Uint8Array(await FileTools.readAsArrayBuffer(this.song.files[fileName.toLowerCase()]));
-      } else {
-        throw new Error("No way to get the video file");
-      }
-      
-      this.throwIfCanceled();
+        let bytes;
+        
+        if (this.song.files) {
+          bytes = new Uint8Array(await FileTools.readAsArrayBuffer(this.song.files[fileName.toLowerCase()]));
+        } else {
+          throw new Error("No way to get the video file");
+        }
+        
+        this.throwIfCanceled();
+  
+        const settings = aviSettings || {};
 
-      let blob;
-      let blobUrl;
-      const settings = aviSettings || {};
-
-      if (!blob) {
         blob = await AviTranscoder.convertToBlob(bytes, {
           preset: aviSettings.ffmpegPreset,
           crf: aviSettings.crf,
@@ -254,8 +251,7 @@ class DecodeAvi {
             }
           }
         });
-      }
-      this.throwIfCanceled();
+        this.throwIfCanceled();
 
         blobUrl = URL.createObjectURL(blob);
         AviTranscoder.putCached(cacheKey, blob, blobUrl);

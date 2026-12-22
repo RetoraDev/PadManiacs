@@ -251,41 +251,6 @@ class AviTranscoder {
     AviTranscoder.ready.catch(() => { AviTranscoder.ready = null; });
     return AviTranscoder.ready;
   }
-  
-  static ensureLoaded_old(onLog, onProgress) {
-    if (AviTranscoder.ready) return AviTranscoder.ready;
-
-    AviTranscoder.ready = new Promise((resolve, reject) => {
-      AviTranscoder.worker = new Worker(AviTranscoder.FF_DIR + "ffmpeg-worker.js");
-      AviTranscoder.worker.onmessage = ev => {
-        const m = ev.data;
-        if (m.type === "LOG") {
-          if (onLog) onLog(m.data);
-          return;
-        }
-        if (m.type === "PROGRESS") {
-          if (onProgress) onProgress(m.data);
-          return;
-        }
-        const p = AviTranscoder.pending.get(m.id);
-        if (!p) return;
-        AviTranscoder.pending.delete(m.id);
-        if (m.type === "ERROR") p.reject(new Error(m.data));
-        else p.resolve(m.data);
-      };
-      AviTranscoder.worker.onerror = e => {
-        reject(new Error("FFmpeg worker failed: " + (e.message || e.data || "unknown")));
-      };
-      AviTranscoder.send("LOAD", {
-        coreURL: "./ffmpeg-core.js",
-        wasmURL: "./ffmpeg-core.wasm"
-      }).then(resolve, reject);
-    });
-
-    AviTranscoder.ready.catch(() => { AviTranscoder.ready = null; });
-    return AviTranscoder.ready;
-  }
-
 
   /**
    * Transcodes raw AVI (or any ffmpeg-readable) bytes into an H.264 MP4 Blob.
@@ -314,7 +279,7 @@ class AviTranscoder {
     const jobId = ++AviTranscoder.jobCounter;
     const inName = `/input_${jobId}${inputExt}`;
     const outName = `/output_${jobId}.mp4`;
-
+  
     try {
       console.log('Writing input file...');
       await AviTranscoder.send("WRITE_FILE", { path: inName, data: new Uint8Array(inputBytes) });
