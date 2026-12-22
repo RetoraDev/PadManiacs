@@ -25,6 +25,11 @@ class SMFile {
    * @returns {Promise<Object>} Parsed song data object
    */
   static async parse(smContent, source = {}) {
+    /**
+     * Original implentation by @SArpnt
+     * GitHub: https://github.com/SArpnt/stepmania-js
+     */
+     
     const src = {
       baseUrl: source.baseUrl || '',
       files: source.files || null,
