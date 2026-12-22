@@ -244,7 +244,7 @@ class Gamepad {
    */
   setupTouch() {
     if (this.playerIndex > 0) return; // Only Player 1 uses touch
-    if (game.device.dekstop || !game.device.touch) return; // Only mobile devices and touch capable devices use touch controls
+    if (game.device.desktop || !game.device.touch) return; // Only mobile devices and touch capable devices use touch controls
     
     // Get controller elements
     /** @type {?HTMLElement} Touch controller parent element */
@@ -287,27 +287,10 @@ class Gamepad {
    * @param {string} source - The input source ('keyboard', 'touch', or 'gamepad')
    */
   detectInputSource(source) {
-    if (this.lastInputSource === source) return;
-    
     this.lastInputSource = source;
-    
-    // Clear existing timeout
-    if (this.inputDetectionTimeout) {
-      clearTimeout(this.inputDetectionTimeout);
-    }
 
     // Update touch controls visibility
     this.updateTouchControlsVisibility();
-
-    // Auto-hide touch controls after 10 seconds of no touch input
-    if (source !== 'touch' && this.game.device.touch) {
-      this.inputDetectionTimeout = setTimeout(() => {
-        if (this.lastInputSource === source) {
-          this.lastInputSource = 'none';
-          this.updateTouchControlsVisibility();
-        }
-      }, 10000);
-    }
   }
 
   /**
@@ -319,10 +302,8 @@ class Gamepad {
     const shouldShow = this.game.device.touch && 
                      (this.lastInputSource === 'touch' || this.lastInputSource === 'none');
 
-    if (shouldShow !== this.touchControlsVisible) {
-      this.controllerElement.style.display = shouldShow ? 'block' : 'none';
-      this.touchControlsVisible = shouldShow;
-    }
+    this.controllerElement.style.display = shouldShow ? 'block' : 'none';
+    this.touchControlsVisible = shouldShow;
   }
 
   /**
@@ -344,6 +325,13 @@ class Gamepad {
     controller.addEventListener('touchmove', (e) => this.handleTouchMove(e));
     controller.addEventListener('touchend', (e) => this.handleTouchEnd(e));
     controller.addEventListener('touchcancel', (e) => this.handleTouchEnd(e));
+    
+    // Wake up touch controls on touch
+    window.addEventListener('touchstart', (e) => {
+      if (!this.touchControlsVisible) {
+        this.detectInputSource('touch');
+      }
+    }, { passive: false });
   }
 
   /**
