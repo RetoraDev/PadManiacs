@@ -4,9 +4,9 @@
  * Licensed under the GNU GPL v3+ with attribution (see LICENSE file for full terms)
  * 
  * Source: https://github.com/RetoraDev/PadManiacs
- * Version: v1.3.0 dev
- * Build: 12/15/2026, 4:22:23 PM
- * Platform: Development
+ * Version: v1.3.0
+ * Build: 12/22/2026, 6:29:16 AM
+ * Platform: Web
  * Debug: false
  * Minified: false
  */
@@ -129,7 +129,7 @@ const __ = window.__;
 const COPYRIGHT = "(C) RETORA 2026";
 
 /** @type {string} Current game version */
-const VERSION = "v1.3.0 dev";
+const VERSION = "v1.3.0";
 
 /** @type {boolean} Global debug flag, can be enabled for development */
 window.DEBUG = false;
@@ -878,16 +878,16 @@ const ENVIRONMENT = {
 
 // Build-time environment setting
 /** @type {string} Current runtime environment */
-const CURRENT_ENVIRONMENT = ENVIRONMENT.UNKNOWN;
+const CURRENT_ENVIRONMENT = ENVIRONMENT.WEB;
 
 /** @type {string} External directory path for Cordova */
 const CORDOVA_EXTERNAL_DIRECTORY = "PadManiacs/";
 /** @type {string} External directory path for NW.js */
 const NWJS_EXTERNAL_DIRECTORY = "data/";
-/** @type {string} External directory path for pywebview */
-const PYWEBVIEW_EXTERNAL_DIRECTORY = "data/";
-/** @type {string} External directory path for node-firefox localhost wrapper */
-const NODE_FIREFOX_EXTERNAL_DIRECTORY = "data/";
+/** @type {string} External directory path for pywebview (bridge is already rooted at data/) */
+const PYWEBVIEW_EXTERNAL_DIRECTORY = "";
+/** @type {string} External directory path for node-firefox localhost wrapper (bridge is already rooted at data/) */
+const NODE_FIREFOX_EXTERNAL_DIRECTORY = "";
 /** @type {string} Current external directory path */
 const EXTERNAL_DIRECTORY = CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA
   ? CORDOVA_EXTERNAL_DIRECTORY
@@ -15792,6 +15792,49 @@ class FileSystemTools {
   }
 
   /**
+   * Checks whether the pywebview bridge is fully initialized.
+   * pywebview creates window.pywebview.api before attaching the bridge methods, so
+   * checking for a known method avoids treating an empty api object as ready.
+   * @returns {boolean} True when the pywebview API methods are available
+   */
+  static isPyWebViewReady() {
+    return typeof window !== 'undefined' && !!window.pywebview && !!window.pywebview.api &&
+      typeof window.pywebview.api.fs_exists === 'function';
+  }
+
+  /**
+   * Resolves once the pywebview bridge is ready, or after the given timeout.
+   * @param {number} timeout - Maximum wait time in milliseconds
+   * @returns {Promise<boolean>} True when the bridge became ready
+   */
+  static waitForPyWebView(timeout = 5000) {
+    if (FileSystemTools.isPyWebViewReady()) return Promise.resolve(true);
+    if (typeof window === 'undefined') return Promise.resolve(false);
+    return new Promise(resolve => {
+      let settled = false;
+      let poll = null;
+      let timer = null;
+      function cleanup() {
+        clearInterval(poll);
+        clearTimeout(timer);
+        window.removeEventListener('pywebviewready', check);
+      }
+      function finish(ready) {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(ready);
+      }
+      function check() {
+        if (FileSystemTools.isPyWebViewReady()) finish(true);
+      }
+      window.addEventListener('pywebviewready', check);
+      poll = setInterval(check, 50);
+      timer = setTimeout(() => finish(FileSystemTools.isPyWebViewReady()), timeout);
+    });
+  }
+
+  /**
    * Determines the current runtime platform by checking for Node+Firefox bridge,
    * pywebview, NW.js, Cordova, or falling back to the browser environment.
    * @returns {string} One of 'node-firefox', 'pywebview', 'nwjs', 'cordova', or 'fallback'
@@ -15807,8 +15850,8 @@ class FileSystemTools {
       return 'node-firefox';
     }
 
-    // Check for pywebview bridge
-    if (typeof window !== 'undefined' && window.pywebview && window.pywebview.api) {
+    // Check for pywebview bridge (must be fully initialized)
+    if (FileSystemTools.isPyWebViewReady()) {
       return 'pywebview';
     }
 
@@ -15888,30 +15931,41 @@ class FileSystemTools {
    * @returns {boolean} True if the platform supports app exit
    */
   canExitApp() {
-    return this.platform === 'nwjs' || this.platform === 'cordova' || this.platform === 'pywebview' || this.platform === 'node-firefox';
+    const env = (typeof CURRENT_ENVIRONMENT !== 'undefined') ? CURRENT_ENVIRONMENT : null;
+    return this.platform === 'nwjs' || this.platform === 'cordova' || this.platform === 'pywebview' || this.platform === 'node-firefox' ||
+      (typeof ENVIRONMENT !== 'undefined' && (env === ENVIRONMENT.NWJS || env === ENVIRONMENT.CORDOVA || env === ENVIRONMENT.PYWEBVIEW || env === ENVIRONMENT.NODE_FIREFOX));
   }
 
   /**
    * Terminates the application on supported platforms.
    */
   exitApp() {
-    if (this.platform === 'nwjs') {
+    const env = (typeof CURRENT_ENVIRONMENT !== 'undefined') ? CURRENT_ENVIRONMENT : null;
+    const isEnv = name => typeof ENVIRONMENT !== 'undefined' && env === ENVIRONMENT[name];
+
+    if (this.platform === 'nwjs' || isEnv('NWJS')) {
       if (typeof nw !== 'undefined' && nw.App) {
         nw.App.quit();
       }
-    } else if (this.platform === 'cordova') {
+    } else if (this.platform === 'cordova' || isEnv('CORDOVA')) {
       if (typeof navigator !== 'undefined' && navigator.app) {
         navigator.app.exitApp();
       }
-    } else if (this.platform === 'pywebview') {
-      const api = window.pywebview && window.pywebview.api;
-      if (api && typeof api.exit_app === 'function') {
-        Promise.resolve(api.exit_app()).catch(console.error);
-      }
-    } else if (this.platform === 'node-firefox') {
+    } else if (this.platform === 'pywebview' || isEnv('PYWEBVIEW')) {
+      FileSystemTools.waitForPyWebView().then(ready => {
+        if (!ready) {
+          if (typeof window !== 'undefined') { try { window.close(); } catch (e) {} }
+          return;
+        }
+        const api = window.pywebview && window.pywebview.api;
+        if (api && typeof api.exit_app === 'function') {
+          Promise.resolve(api.exit_app()).catch(console.error);
+        }
+      });
+    } else if (this.platform === 'node-firefox' || isEnv('NODE_FIREFOX')) {
       const base = (typeof window !== 'undefined' && window.__PM_NODE_FIREFOX_API__)
         ? window.__PM_NODE_FIREFOX_API__
-        : (location.origin + '/__pm__');
+        : (((typeof location !== 'undefined' && location.origin) ? location.origin : 'http://127.0.0.1:4173') + '/__pm__');
       fetch(base.replace(/\/$/, '') + '/exit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(console.error);
     }
   }
@@ -16817,12 +16871,15 @@ class PyWebViewDirectoryEntry {
       readEntries: async (successCallback, errorCallback) => {
         try {
           const items = await Promise.resolve(api.fs_readdir(dirPath));
+          const base = await fs.getDataBaseUrl();
           const entries = (items || []).map(stats => {
             const entryPath = PyWebViewFileSystem.normalizePath(stats.path, !!stats.isDirectory);
             const entryName = stats.name || FileTools.getFilename(entryPath);
-            return stats.isDirectory
+            const entry = stats.isDirectory
               ? new PyWebViewDirectoryEntry(entryName, entryPath, fs)
               : new PyWebViewFileEntry(entryName, entryPath, fs);
+            entry.nativeURL = PyWebViewFileSystem.joinNativeUrl(base, entryPath, !!stats.isDirectory);
+            return entry;
           });
           successCallback(entries);
         } catch (error) {
@@ -16834,6 +16891,7 @@ class PyWebViewDirectoryEntry {
 
   getDirectory(path, options, successCallback, errorCallback) {
     const api = this.filesystem.api;
+    const fs = this.filesystem;
     const targetPath = PyWebViewFileSystem.join(this.fullPath, path, true);
     (async () => {
       try {
@@ -16847,11 +16905,13 @@ class PyWebViewDirectoryEntry {
         }
         const stats = await Promise.resolve(api.fs_stat(targetPath));
         if (!stats.isDirectory) throw new Error(`Path is not a directory: ${targetPath}`);
-        successCallback(new PyWebViewDirectoryEntry(
+        const entry = new PyWebViewDirectoryEntry(
           FileTools.getFilename(targetPath) || targetPath,
           targetPath,
-          this.filesystem
-        ));
+          fs
+        );
+        entry.nativeURL = await fs.getNativeUrl(targetPath, true);
+        successCallback(entry);
       } catch (error) {
         errorCallback(error);
       }
@@ -16860,6 +16920,7 @@ class PyWebViewDirectoryEntry {
 
   getFile(path, options, successCallback, errorCallback) {
     const api = this.filesystem.api;
+    const fs = this.filesystem;
     const targetPath = PyWebViewFileSystem.join(this.fullPath, path, false);
     (async () => {
       try {
@@ -16875,7 +16936,9 @@ class PyWebViewDirectoryEntry {
         }
         const stats = await Promise.resolve(api.fs_stat(targetPath));
         if (!stats.isFile) throw new Error(`Path is not a file: ${targetPath}`);
-        successCallback(new PyWebViewFileEntry(FileTools.getFilename(targetPath), targetPath, this.filesystem));
+        const entry = new PyWebViewFileEntry(FileTools.getFilename(targetPath), targetPath, fs);
+        entry.nativeURL = await fs.getNativeUrl(targetPath, false);
+        successCallback(entry);
       } catch (error) {
         errorCallback(error);
       }
@@ -16958,12 +17021,13 @@ class PyWebViewFileEntry {
     (async () => {
       try {
         const stats = await Promise.resolve(this.filesystem.api.fs_stat(this.fullPath));
+        const localURL = await this.filesystem.getNativeUrl(this.fullPath, false);
         const file = {
           name: this.name,
           size: Number(stats.size || 0),
           type: FileTools.getMimeType(this.name),
           lastModified: stats.modified ? new Date(stats.modified) : new Date(),
-          localURL: this.nativeURL,
+          localURL,
           _path: this.fullPath,
           _pywebview: true
         };
@@ -16994,7 +17058,49 @@ class PyWebViewFileSystem {
     const api = window.pywebview && window.pywebview.api;
     if (!api) throw new Error('PyWebView bridge not available');
     this.api = api;
-    this.basePath = 'data/';
+    this.basePath = '';
+    this._dataBaseUrl = null;
+    this._dataBaseUrlPromise = null;
+  }
+
+  /**
+   * Resolves the file:// base URL of the bridge data directory.
+   * @returns {Promise<string>} Base URL ending with a slash, or '' when unavailable
+   */
+  async getDataBaseUrl() {
+    if (this._dataBaseUrl !== null) return this._dataBaseUrl;
+    if (!this._dataBaseUrlPromise) {
+      this._dataBaseUrlPromise = Promise.resolve(
+        (this.api && typeof this.api.get_data_url === 'function') ? this.api.get_data_url() : ''
+      ).then(url => {
+        const base = String(url || '');
+        this._dataBaseUrl = base ? (base.endsWith('/') ? base : base + '/') : '';
+        return this._dataBaseUrl;
+      }).catch(() => {
+        this._dataBaseUrl = '';
+        return '';
+      });
+    }
+    return this._dataBaseUrlPromise;
+  }
+
+  /**
+   * Builds an absolute URL for a bridge-relative path.
+   * @param {string} path - Path relative to the bridge data directory
+   * @param {boolean} isDirectory - Whether the path is a directory
+   * @returns {Promise<string>} Absolute file URL, or the relative path if unavailable
+   */
+  async getNativeUrl(path, isDirectory = false) {
+    const base = await this.getDataBaseUrl();
+    return PyWebViewFileSystem.joinNativeUrl(base, path, isDirectory);
+  }
+
+  static joinNativeUrl(base, path, isDirectory = false) {
+    if (!base) return PyWebViewFileSystem.normalizePath(path, isDirectory);
+    const clean = PyWebViewFileSystem.normalizePath(path, false);
+    const encoded = clean.split('/').map(encodeURIComponent).join('/');
+    const suffix = (isDirectory && encoded && !encoded.endsWith('/')) ? '/' : '';
+    return base + encoded + suffix;
   }
 
   static normalizePath(path, isDirectory = false) {
@@ -17105,7 +17211,9 @@ class PyWebViewFileSystem {
       if (!exists) await Promise.resolve(this.api.fs_mkdir(dirPath, true));
       const stats = await Promise.resolve(this.api.fs_stat(dirPath));
       if (!stats.isDirectory) throw new Error(`Path is not a directory: ${dirPath}`);
-      return new PyWebViewDirectoryEntry(FileTools.getFilename(dirPath) || dirPath || '.', dirPath, this);
+      const entry = new PyWebViewDirectoryEntry(FileTools.getFilename(dirPath) || dirPath || '.', dirPath, this);
+      entry.nativeURL = await this.getNativeUrl(dirPath, true);
+      return entry;
     } catch (error) {
       console.error('[PyWebViewFileSystem] getDirectory failed', dirPath, error);
       throw error;
@@ -17251,7 +17359,7 @@ class NodeFirefoxDirectoryEntry {
     this.name = name;
     this.fullPath = NodeFirefoxFileSystem.normalizePath(fullPath, true);
     this.filesystem = fileSystem;
-    this.nativeURL = this.fullPath;
+    this.nativeURL = NodeFirefoxFileSystem.toDataUrl(this.fullPath, true);
   }
 
   createReader() {
@@ -17337,7 +17445,7 @@ class NodeFirefoxFileEntry {
     this.name = name;
     this.fullPath = NodeFirefoxFileSystem.normalizePath(fullPath, false);
     this.filesystem = fileSystem;
-    this.nativeURL = this.fullPath;
+    this.nativeURL = NodeFirefoxFileSystem.toDataUrl(this.fullPath);
   }
 
   createWriter(successCallback, errorCallback) {
@@ -17390,7 +17498,7 @@ class NodeFirefoxFileEntry {
  */
 class NodeFirefoxFileSystem {
   constructor() {
-    this.basePath = 'data/';
+    this.basePath = '';
     this.apiBase = NodeFirefoxFileSystem.getApiBase();
   }
 
@@ -17398,6 +17506,22 @@ class NodeFirefoxFileSystem {
     if (typeof window !== 'undefined' && window.__PM_NODE_FIREFOX_API__) return String(window.__PM_NODE_FIREFOX_API__);
     if (typeof location !== 'undefined' && /^https?:/i.test(location.origin)) return location.origin + '/__pm__';
     return 'http://127.0.0.1:4173/__pm__';
+  }
+
+  static getDataOrigin() {
+    if (typeof window !== 'undefined' && window.__PM_NODE_FIREFOX_API__) {
+      try { return new URL(window.__PM_NODE_FIREFOX_API__).origin; } catch (e) {}
+    }
+    if (typeof location !== 'undefined' && location.origin && /^https?:\/\//i.test(location.origin)) return location.origin;
+    return 'http://127.0.0.1:4173';
+  }
+
+  static toDataUrl(path, isDirectory = false) {
+    const raw = String(path == null ? '' : path).replace(/\\/g, '/').replace(/^\/+/, '');
+    const trimmed = raw.replace(/\/+$/, '');
+    const encoded = trimmed.split('/').map(encodeURIComponent).join('/');
+    const suffix = ((isDirectory || /\/$/.test(raw)) && encoded) ? '/' : '';
+    return NodeFirefoxFileSystem.getDataOrigin() + '/__pmdata__/' + encoded + suffix;
   }
 
   async _call(endpoint, payload = {}) {
@@ -17750,17 +17874,7 @@ window.openExternalUrl = url => {
       a.click();
       break;
     }
-    case ENVIRONMENT.NODE_FIREFOX: {
-      const base = (typeof window !== 'undefined' && window.__PM_NODE_FIREFOX_API__)
-        ? window.__PM_NODE_FIREFOX_API__
-        : ((typeof location !== 'undefined' && location.origin ? location.origin : 'http://127.0.0.1:4173') + '/__pm__');
-      fetch(base.replace(/\/$/, '') + '/open_external', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: encodedUrl })
-      }).catch(console.error);
-      break;
-    }
+    case ENVIRONMENT.NODE_FIREFOX:
     case ENVIRONMENT.WEB:
     default: {
       const a = document.createElement('a');
@@ -17945,63 +18059,6 @@ const __updateRhythmPadSize = () => {
 __updateRhythmPadSize();
               
 window.addEventListener("resize", () => __updateRhythmPadSize());
-
-class XhrFetchResponse {
-  constructor(url) {
-    this.xhr = new XMLHttpRequest();
-    this.status = 200;
-    this.ok = true;
-    this.url = url;
-    
-    // Placeholders
-    this.type = "basic";
-    this.body = new ReadableStream();
-    this.bodyUsed = false;
-    this.headers = new Headers();
-    this.redirected = "false";
-    this.statusText = "OK";
-    
-    this.send = (responseType) => {
-      return new Promise((resolve, reject) => {
-        const self = this;
-        this.xhr.open('GET', this.url, true);
-        this.xhr.responseType = responseType;
-        console.log('resolving', url, 'as', responseType);
-        this.xhr.onload = function() {
-          self.status = this.status;
-          if (this.status === 200) {
-            self.ok = true;
-            console.log('resolved');
-            resolve(self.xhr.response);
-          } else {
-            self.ok = false;
-            console.log('failed');
-            reject(self.status);
-          }
-        };
-        this.xhr.onerror = () => {
-          self.status = this.status;
-          status.ok = false;
-          console.log('failed with', self.status);
-          reject(self.status);
-        };
-        this.xhr.send();
-      });
-    };
-    
-    const responseTypes = ["text", "json", "blob", "arrayBuffer", "textStream"];
-    
-    for (const type of responseTypes) {
-      this[type] = () => {
-        return this.send(type.toLowerCase());
-      };
-    }
-  }
-}
-
-const fetch = url => new Promise((resolve, reject) => {
-  resolve(new XhrFetchResponse(url));
-});
 
 /**
  * @class ScreenRecorder
@@ -24003,7 +24060,7 @@ class FileTools {
       xhr.responseType = 'blob';
       
       xhr.onload = function() {
-        if (this.status === 200) {
+        if (this.status === 200 || (this.status === 0 && /^file:/i.test(url))) {
           const reader = new FileReader();
           reader.onload = function() {
             resolve(reader.result);
@@ -24101,6 +24158,18 @@ class FileTools {
   }
   
   /**
+   * Extracts the filename portion from a URL or file path without the file extension.
+   * @param {string} url - The full URL or file path
+   * @returns {string} The filename without extension, or empty string if invalid
+   */
+  static getFilenameWithoutExtension(url) {
+    const filename = FileTools.getFilename(url);
+    const parts = filename.split('.');
+    parts.pop();
+    return parts.join('.');
+  }
+  
+  /**
    * Extracts the directory portion from a URL or file path.
    * @param {string} url - The full URL or file path
    * @returns {string} The directory path, or empty string if invalid
@@ -24159,13 +24228,36 @@ class FileTools {
       const xhr = new XMLHttpRequest();
       xhr.open('GET', url);
       xhr.onload = () => {
-        if (xhr.status === 200) {
+        if (xhr.status === 200 || (xhr.status === 0 && /^file:/i.test(url))) {
           resolve(xhr.responseText);
         } else {
           resolve(null);
         }
       };
       xhr.onerror = () => resolve(null);
+      xhr.send();
+    });
+  }
+
+  /**
+   * Fetches a resource as an ArrayBuffer, supporting http, https, blob, data, and file URLs.
+   * @param {string} url - The URL to fetch
+   * @returns {Promise<ArrayBuffer>} Resolves with the ArrayBuffer content
+   */
+  static fetchUrlAsArrayBuffer(url) {
+    return new Promise((resolve, reject) => {
+      if (/^(https?:|blob:|data:)/i.test(url)) {
+        fetch(url).then(response => response.arrayBuffer()).then(resolve, reject);
+        return;
+      }
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', url);
+      xhr.responseType = 'arraybuffer';
+      xhr.onload = () => {
+        if (xhr.status === 200 || (xhr.status === 0 && /^file:/i.test(url))) resolve(xhr.response);
+        else reject(new Error(`Failed to fetch: ${xhr.status}`));
+      };
+      xhr.onerror = () => reject(new Error('Failed to fetch'));
       xhr.send();
     });
   }
@@ -24191,6 +24283,14 @@ class FileTools {
           return;
         }
       }
+      const url = file && (file.localURL || file.nativeURL);
+      if (url && typeof XMLHttpRequest !== 'undefined') {
+        FileTools.loadTextFile(url).then(text => {
+          if (text === null) reject(new Error('Failed to read file'));
+          else resolve(text);
+        }, reject);
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
       reader.onerror = () => reject(reader.error);
@@ -24201,15 +24301,10 @@ class FileTools {
   /**
    * Reads a File object as a binary string using FileReader.
    * @param {File} file - The File object to read
-   * @returns {Promise<string>} Resolves with the binary string content
+   * @returns {Promise<Uint8Array>} The binary content as a Uint8Array
    */
   static readAsBinaryString(file) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(reader.error);
-      reader.readAsBinaryString(file);
-    });
+    return FileTools.readAsArrayBuffer(file).then(buffer => new Uint8Array(buffer));
   }
   
   // NOTE: Kept for compatibility
@@ -24240,6 +24335,10 @@ class FileTools {
           reject(e);
           return;
         }
+      }
+      const url = file && (file.localURL || file.nativeURL);
+      if (url && typeof XMLHttpRequest !== 'undefined') {
+        return FileTools.fetchUrlAsArrayBuffer(url).then(resolve, reject);
       }
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
@@ -24321,8 +24420,12 @@ class FileTools {
     throw new Error(`Unsupported URL type: ${url}`);
   }
   
-  // TODO: Documentation
-  getMimeType(filename) {
+  /**
+   * Returns a mime type for the given file name.
+   * @param {string} filename - The file name to evaluate
+   * @returns {string} The mime type found, application/octet-stream if not found.
+   */
+  static getMimeType(filename) {
     const ext = FileTools.getExtension(filename);
     const mimeTypes = {
       'png': 'image/png',
@@ -24346,6 +24449,16 @@ class FileTools {
     
     return mimeTypes[ext] || 'application/octet-stream';
   }
+  
+  /**
+   * Appends the given text after the filename, before the extension.
+   * @param {string} filename - The file name to append text
+   * @param {string} content - The text to append
+   * @returns {string} The resultant file name.
+   */
+  static appendAfterFileName(filename = '', content = '') {
+    return `${FileTools.getFilenameWithoutExtension(filename)}${content}.${FileTools.getExtension(filename)}`;
+  }
 }
 
 /**
@@ -24364,10 +24477,14 @@ class FileTools {
  * beat positions.
  */
 class PadManiacsJSON {
+  // TODO: Document this entire class
+  
+  static VERSION = 1;
+  
   static get FILENAME() { return "padmaniacs.json"; }
 
   static createEmpty() {
-    return { version: 1, markers: [] };
+    return { version: PadManiacsJSON.VERSION, markers: [] };
   }
 
   static parse(content) {
@@ -26032,14 +26149,22 @@ class LoadPlatform {
    * Detects the current environment: on Cordova it injects cordova.js and waits for
    * the device to be ready, otherwise it builds the folder structure immediately.
    */
-  create() {
+  async create() {
     this.progressText = new ProgressText("");
     
     if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA && typeof window.cordova == 'undefined') {
       this.loadScript();
-    } else {
-      this.createFolderStructure();
+      return;
     }
+
+    if (CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW) {
+      const ready = await FileSystemTools.waitForPyWebView();
+      if (!ready) {
+        console.warn("[LoadPlatform] pywebview bridge did not become ready; filesystem may be unavailable");
+      }
+    }
+
+    this.createFolderStructure();
   }
   /**
    * Shows the loading dots, injects the cordova.js script into the page, and registers
@@ -26070,7 +26195,7 @@ class LoadPlatform {
    * @returns {Promise<void>} Resolves once the folders have been created
    */
   async createFolderStructure() {
-    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
+    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
       try {
         this.fileSystemTools = new FileSystemTools();
         const fileSystem = this.fileSystemTools;
@@ -26365,7 +26490,7 @@ class LoadExternalSongs {
 
     this.fileSystem = new FileSystemTools();
     
-    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
+    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
       this.targetDirectory = EXTERNAL_DIRECTORY + SONGS_DIRECTORY;
       this.loadSongsFromStorage();
     } else {
@@ -27616,7 +27741,7 @@ class MainMenu {
     game.onMenuIn && game.onMenuIn.dispatch('home', carousel);
     carousel.menuName = 'home';
     
-    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
+    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
       carousel.addItem(__("Exit||Salir"), () => this.confirmExit());
       carousel.onCancel.add(() => this.confirmExit());
     }
@@ -27660,13 +27785,13 @@ class MainMenu {
       crop: false
     });
     
-    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
+    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
       carousel.addItem(__("User Songs||Canciones de Usuario"), () => this.loadExternalSongs());
       if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA) carousel.addItem(__("Filesystem||Sistema de Archivos"), () => this.startFileSelect());
     }
     carousel.addItem(__("Load Single Song||Cargar Canción Individual"), () => this.loadSingleSong());
     
-    if (window.externalSongs && (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX)) {
+    if (window.externalSongs && (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX)) {
       carousel.addItem(__("Reload User Songs||Recargar Canciones de Usuario"), () => {
         backgroundMusic.refreshCache();
         window.externalSongs = undefined;
@@ -27692,7 +27817,7 @@ class MainMenu {
       crop: false
     });
     
-    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || window.DEBUG) {
+    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || window.DEBUG) {
       carousel.addItem(__("Addon Manager||Gestor de Addons"), () => this.showAddonManager());
     }
     carousel.addItem(__("Jukebox||Jukebox"), () => this.startJukebox());
@@ -27801,14 +27926,7 @@ class MainMenu {
     this.confirmDialog(
       __("Are you sure you want to exit the game?||¿Estás seguro de que quieres salir del juego?"),
       () => {
-        switch (CURRENT_ENVIRONMENT) {
-          case ENVIRONMENT.CORDOVA:
-            navigator.app.exitApp();
-            break;
-          case ENVIRONMENT.NWJS:
-            nw?.App?.quit?.();
-            break;
-        }
+        new FileSystemTools().exitApp();
       },
       () => this.showHomeMenu(),
       __("Exit||Salir"),
@@ -27861,7 +27979,7 @@ class MainMenu {
    * Starts the Jukebox, optionally prompting to load external songs first.
    */
   startJukebox() {
-    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
+    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
       if (!window.externalSongs) {
         this.confirmDialog(
           __("Load extra songs from external storage?||¿Cargar canciones extras desde almacenamiento externo?"),
@@ -35729,8 +35847,7 @@ class Play {
     if (cache.key === url && cache.buffer) {
       this.audioBuffer = cache.buffer;
     } else {
-      const response = await fetch(url);
-      const arrayBuffer = await response.arrayBuffer();
+      const arrayBuffer = await FileTools.fetchUrlAsArrayBuffer(url);
       this.audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
       cache.key = url;
       cache.buffer = this.audioBuffer;
@@ -40668,8 +40785,7 @@ class Editor {
     this.showLoadingScreen(__("Synchronizing Audio||Sincronizando Audio"));
     try {
       const ctx = this.ensureEditorAudioContext();
-      const response = await fetch(sourceUrl);
-      const arrayBuffer = await response.arrayBuffer();
+      const arrayBuffer = await FileTools.fetchUrlAsArrayBuffer(sourceUrl);
       this.audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
       cache.key = sourceUrl;
       cache.buffer = this.audioBuffer;
@@ -42892,11 +43008,10 @@ class Editor {
     if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT === ENVIRONMENT.NODE_FIREFOX) {
       const fileSystem = new FileSystemTools();
       const outputDir = await this.getEditorOutputDir(fileSystem);
-      const subdir = await this.getUniqueExportSubdir(fileSystem, outputDir, baseName);
       for (const entry of entries) {
         const savable = await this.toSavableData(entry.data);
         if (savable == null) continue;
-        await fileSystem.saveFile(subdir, savable, entry.filename);
+        await fileSystem.saveFile(outputDir, savable, FileTools.appendAfterFileName(entry.filename, `_${Date.now()}`));
       }
       return true;
     }

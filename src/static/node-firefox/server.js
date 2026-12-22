@@ -1,7 +1,8 @@
 #!/usr/bin/env node
+
 /**
  * PadManiacs Node+Firefox localhost wrapper.
- * Serves www/ and exposes a local bridge API for FS, openExternal, and exit.
+ * Serves www/ and exposes a local bridge API for FS and exit.
  */
 const http = require('http');
 const fs = require('fs');
@@ -16,6 +17,8 @@ const PROFILE_DIR = path.join(APP_DIR, '.firefox-profile');
 const HOST = process.env.PM_HOST || '127.0.0.1';
 const PORT = Number(process.env.PM_PORT || 4173);
 const BASE_URL = `http://${HOST}:${PORT}`;
+
+let firefoxProcess = null;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(PROFILE_DIR, { recursive: true });
@@ -35,7 +38,11 @@ const MIME = {
   '.ico': 'image/x-icon',
   '.mp3': 'audio/mpeg',
   '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
   '.wav': 'audio/wav',
+  '.flac': 'audio/flac',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
   '.woff': 'font/woff',
@@ -110,19 +117,6 @@ function sendText(res, status, text, type = 'text/plain; charset=utf-8') {
   res.end(text);
 }
 
-function openExternal(url) {
-  const target = String(url || '');
-  if (!/^https?:\/\//i.test(target)) throw new Error('Only http/https URLs allowed');
-  const platform = process.platform;
-  let cmd, args;
-  if (platform === 'darwin') { cmd = 'open'; args = [target]; }
-  else if (platform === 'win32') { cmd = 'cmd'; args = ['/c', 'start', '', target]; }
-  else { cmd = 'xdg-open'; args = [target]; }
-  const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
-  child.unref();
-  return true;
-}
-
 function firefoxCandidates() {
   const env = process.env.FIREFOX_BIN || process.env.FIREFOX;
   const list = [];
@@ -166,6 +160,7 @@ function launchFirefox() {
   const child = spawn(firefox, args, { detached: true, stdio: 'ignore' });
   child.on('error', err => warn('Failed to launch Firefox:', err.message));
   child.unref();
+  firefoxProcess = child;
   return child;
 }
 
@@ -177,15 +172,15 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 200, { ok: true, platform: 'node-firefox', dataDir: 'data' });
     }
 
-    if (method === 'POST' && p === '/__pm__/open_external') {
-      const body = await readJson(req);
-      openExternal(body.url);
-      return sendJson(res, 200, { ok: true });
-    }
-
     if (method === 'POST' && p === '/__pm__/exit') {
       sendJson(res, 200, { ok: true });
-      setTimeout(() => process.exit(0), 100);
+      setTimeout(() => {
+        if (firefoxProcess && !firefoxProcess.killed) {
+          try { firefoxProcess.kill('SIGTERM'); }
+          catch (e) { warn('Failed to stop Firefox:', e.message); }
+        }
+        process.exit(0);
+      }, 100);
       return;
     }
 
@@ -275,6 +270,23 @@ async function handleApi(req, res, urlObj) {
   }
 }
 
+function serveDataFile(req, res, urlObj) {
+  let rel;
+  try { rel = decodeURIComponent(urlObj.pathname.slice('/__pmdata__/'.length)); }
+  catch (e) { return sendText(res, 400, 'Bad request'); }
+  let abs;
+  try { abs = safeDataPath(rel); }
+  catch (e) { return sendText(res, 403, 'Forbidden'); }
+  if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+    return sendText(res, 404, 'Not found');
+  }
+  const ext = path.extname(abs).toLowerCase();
+  const type = MIME[ext] || 'application/octet-stream';
+  res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' });
+  if (req.method === 'HEAD') return res.end();
+  fs.createReadStream(abs).pipe(res);
+}
+
 function serveStatic(req, res, urlObj) {
   let reqPath = decodeURIComponent(urlObj.pathname || '/');
   if (reqPath === '/') reqPath = '/index.html';
@@ -292,6 +304,15 @@ function serveStatic(req, res, urlObj) {
   }
   const ext = path.extname(filePath).toLowerCase();
   const type = MIME[ext] || 'application/octet-stream';
+  if (ext === '.html') {
+    const bridgeScript = `<script>window.__PM_NODE_FIREFOX__ = true; window.__PM_NODE_FIREFOX_API__ = window.location.origin + '/__pm__';</script>`;
+    let html = fs.readFileSync(filePath, 'utf8');
+    html = html.includes('</head>')
+      ? html.replace('</head>', `  ${bridgeScript}\n</head>`)
+      : bridgeScript + html;
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' });
+    return res.end(html);
+  }
   res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' });
   fs.createReadStream(filePath).pipe(res);
 }
@@ -300,6 +321,9 @@ const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url || '/', BASE_URL);
   if (urlObj.pathname.startsWith('/__pm__/') || urlObj.pathname === '/__pm__') {
     return handleApi(req, res, urlObj);
+  }
+  if (urlObj.pathname.startsWith('/__pmdata__/')) {
+    return serveDataFile(req, res, urlObj);
   }
   return serveStatic(req, res, urlObj);
 });

@@ -24,3 +24,4 @@ PM_HOST=127.0.0.1 PM_PORT=4173 FIREFOX_BIN=/usr/bin/firefox node server.js
 - App: `/open_external`, `/exit`, `/ping`
 
 Filesystem paths are sandboxed to `data/`.
+Data files are also served over HTTP at `http://127.0.0.1:<port>/__pmdata__/<path>`.

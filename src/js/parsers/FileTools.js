@@ -51,7 +51,7 @@ class FileTools {
       xhr.responseType = 'blob';
       
       xhr.onload = function() {
-        if (this.status === 200) {
+        if (this.status === 200 || (this.status === 0 && /^file:/i.test(url))) {
           const reader = new FileReader();
           reader.onload = function() {
             resolve(reader.result);
@@ -149,6 +149,18 @@ class FileTools {
   }
   
   /**
+   * Extracts the filename portion from a URL or file path without the file extension.
+   * @param {string} url - The full URL or file path
+   * @returns {string} The filename without extension, or empty string if invalid
+   */
+  static getFilenameWithoutExtension(url) {
+    const filename = FileTools.getFilename(url);
+    const parts = filename.split('.');
+    parts.pop();
+    return parts.join('.');
+  }
+  
+  /**
    * Extracts the directory portion from a URL or file path.
    * @param {string} url - The full URL or file path
    * @returns {string} The directory path, or empty string if invalid
@@ -207,13 +219,36 @@ class FileTools {
       const xhr = new XMLHttpRequest();
       xhr.open('GET', url);
       xhr.onload = () => {
-        if (xhr.status === 200) {
+        if (xhr.status === 200 || (xhr.status === 0 && /^file:/i.test(url))) {
           resolve(xhr.responseText);
         } else {
           resolve(null);
         }
       };
       xhr.onerror = () => resolve(null);
+      xhr.send();
+    });
+  }
+
+  /**
+   * Fetches a resource as an ArrayBuffer, supporting http, https, blob, data, and file URLs.
+   * @param {string} url - The URL to fetch
+   * @returns {Promise<ArrayBuffer>} Resolves with the ArrayBuffer content
+   */
+  static fetchUrlAsArrayBuffer(url) {
+    return new Promise((resolve, reject) => {
+      if (/^(https?:|blob:|data:)/i.test(url)) {
+        fetch(url).then(response => response.arrayBuffer()).then(resolve, reject);
+        return;
+      }
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', url);
+      xhr.responseType = 'arraybuffer';
+      xhr.onload = () => {
+        if (xhr.status === 200 || (xhr.status === 0 && /^file:/i.test(url))) resolve(xhr.response);
+        else reject(new Error(`Failed to fetch: ${xhr.status}`));
+      };
+      xhr.onerror = () => reject(new Error('Failed to fetch'));
       xhr.send();
     });
   }
@@ -239,6 +274,14 @@ class FileTools {
           return;
         }
       }
+      const url = file && (file.localURL || file.nativeURL);
+      if (url && typeof XMLHttpRequest !== 'undefined') {
+        FileTools.loadTextFile(url).then(text => {
+          if (text === null) reject(new Error('Failed to read file'));
+          else resolve(text);
+        }, reject);
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
       reader.onerror = () => reject(reader.error);
@@ -249,15 +292,10 @@ class FileTools {
   /**
    * Reads a File object as a binary string using FileReader.
    * @param {File} file - The File object to read
-   * @returns {Promise<string>} Resolves with the binary string content
+   * @returns {Promise<Uint8Array>} The binary content as a Uint8Array
    */
   static readAsBinaryString(file) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(reader.error);
-      reader.readAsBinaryString(file);
-    });
+    return FileTools.readAsArrayBuffer(file).then(buffer => new Uint8Array(buffer));
   }
   
   // NOTE: Kept for compatibility
@@ -288,6 +326,10 @@ class FileTools {
           reject(e);
           return;
         }
+      }
+      const url = file && (file.localURL || file.nativeURL);
+      if (url && typeof XMLHttpRequest !== 'undefined') {
+        return FileTools.fetchUrlAsArrayBuffer(url).then(resolve, reject);
       }
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
@@ -369,8 +411,12 @@ class FileTools {
     throw new Error(`Unsupported URL type: ${url}`);
   }
   
-  // TODO: Documentation
-  getMimeType(filename) {
+  /**
+   * Returns a mime type for the given file name.
+   * @param {string} filename - The file name to evaluate
+   * @returns {string} The mime type found, application/octet-stream if not found.
+   */
+  static getMimeType(filename) {
     const ext = FileTools.getExtension(filename);
     const mimeTypes = {
       'png': 'image/png',
@@ -393,5 +439,15 @@ class FileTools {
     };
     
     return mimeTypes[ext] || 'application/octet-stream';
+  }
+  
+  /**
+   * Appends the given text after the filename, before the extension.
+   * @param {string} filename - The file name to append text
+   * @param {string} content - The text to append
+   * @returns {string} The resultant file name.
+   */
+  static appendAfterFileName(filename = '', content = '') {
+    return `${FileTools.getFilenameWithoutExtension(filename)}${content}.${FileTools.getExtension(filename)}`;
   }
 }

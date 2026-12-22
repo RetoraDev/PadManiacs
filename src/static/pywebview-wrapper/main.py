@@ -12,6 +12,11 @@ import webview
 
 from bridge import PadManiacsApi
 
+try:
+    webview.settings['ALLOW_FILE_URLS'] = True
+except Exception:
+    pass
+
 
 def resolve_app_dir() -> Path:
     return Path(__file__).resolve().parent

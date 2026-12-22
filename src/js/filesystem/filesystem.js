@@ -45,6 +45,49 @@ class FileSystemTools {
   }
 
   /**
+   * Checks whether the pywebview bridge is fully initialized.
+   * pywebview creates window.pywebview.api before attaching the bridge methods, so
+   * checking for a known method avoids treating an empty api object as ready.
+   * @returns {boolean} True when the pywebview API methods are available
+   */
+  static isPyWebViewReady() {
+    return typeof window !== 'undefined' && !!window.pywebview && !!window.pywebview.api &&
+      typeof window.pywebview.api.fs_exists === 'function';
+  }
+
+  /**
+   * Resolves once the pywebview bridge is ready, or after the given timeout.
+   * @param {number} timeout - Maximum wait time in milliseconds
+   * @returns {Promise<boolean>} True when the bridge became ready
+   */
+  static waitForPyWebView(timeout = 5000) {
+    if (FileSystemTools.isPyWebViewReady()) return Promise.resolve(true);
+    if (typeof window === 'undefined') return Promise.resolve(false);
+    return new Promise(resolve => {
+      let settled = false;
+      let poll = null;
+      let timer = null;
+      function cleanup() {
+        clearInterval(poll);
+        clearTimeout(timer);
+        window.removeEventListener('pywebviewready', check);
+      }
+      function finish(ready) {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(ready);
+      }
+      function check() {
+        if (FileSystemTools.isPyWebViewReady()) finish(true);
+      }
+      window.addEventListener('pywebviewready', check);
+      poll = setInterval(check, 50);
+      timer = setTimeout(() => finish(FileSystemTools.isPyWebViewReady()), timeout);
+    });
+  }
+
+  /**
    * Determines the current runtime platform by checking for Node+Firefox bridge,
    * pywebview, NW.js, Cordova, or falling back to the browser environment.
    * @returns {string} One of 'node-firefox', 'pywebview', 'nwjs', 'cordova', or 'fallback'
@@ -60,8 +103,8 @@ class FileSystemTools {
       return 'node-firefox';
     }
 
-    // Check for pywebview bridge
-    if (typeof window !== 'undefined' && window.pywebview && window.pywebview.api) {
+    // Check for pywebview bridge (must be fully initialized)
+    if (FileSystemTools.isPyWebViewReady()) {
       return 'pywebview';
     }
 
@@ -141,30 +184,41 @@ class FileSystemTools {
    * @returns {boolean} True if the platform supports app exit
    */
   canExitApp() {
-    return this.platform === 'nwjs' || this.platform === 'cordova' || this.platform === 'pywebview' || this.platform === 'node-firefox';
+    const env = (typeof CURRENT_ENVIRONMENT !== 'undefined') ? CURRENT_ENVIRONMENT : null;
+    return this.platform === 'nwjs' || this.platform === 'cordova' || this.platform === 'pywebview' || this.platform === 'node-firefox' ||
+      (typeof ENVIRONMENT !== 'undefined' && (env === ENVIRONMENT.NWJS || env === ENVIRONMENT.CORDOVA || env === ENVIRONMENT.PYWEBVIEW || env === ENVIRONMENT.NODE_FIREFOX));
   }
 
   /**
    * Terminates the application on supported platforms.
    */
   exitApp() {
-    if (this.platform === 'nwjs') {
+    const env = (typeof CURRENT_ENVIRONMENT !== 'undefined') ? CURRENT_ENVIRONMENT : null;
+    const isEnv = name => typeof ENVIRONMENT !== 'undefined' && env === ENVIRONMENT[name];
+
+    if (this.platform === 'nwjs' || isEnv('NWJS')) {
       if (typeof nw !== 'undefined' && nw.App) {
         nw.App.quit();
       }
-    } else if (this.platform === 'cordova') {
+    } else if (this.platform === 'cordova' || isEnv('CORDOVA')) {
       if (typeof navigator !== 'undefined' && navigator.app) {
         navigator.app.exitApp();
       }
-    } else if (this.platform === 'pywebview') {
-      const api = window.pywebview && window.pywebview.api;
-      if (api && typeof api.exit_app === 'function') {
-        Promise.resolve(api.exit_app()).catch(console.error);
-      }
-    } else if (this.platform === 'node-firefox') {
+    } else if (this.platform === 'pywebview' || isEnv('PYWEBVIEW')) {
+      FileSystemTools.waitForPyWebView().then(ready => {
+        if (!ready) {
+          if (typeof window !== 'undefined') { try { window.close(); } catch (e) {} }
+          return;
+        }
+        const api = window.pywebview && window.pywebview.api;
+        if (api && typeof api.exit_app === 'function') {
+          Promise.resolve(api.exit_app()).catch(console.error);
+        }
+      });
+    } else if (this.platform === 'node-firefox' || isEnv('NODE_FIREFOX')) {
       const base = (typeof window !== 'undefined' && window.__PM_NODE_FIREFOX_API__)
         ? window.__PM_NODE_FIREFOX_API__
-        : (location.origin + '/__pm__');
+        : (((typeof location !== 'undefined' && location.origin) ? location.origin : 'http://127.0.0.1:4173') + '/__pm__');
       fetch(base.replace(/\/$/, '') + '/exit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(console.error);
     }
   }

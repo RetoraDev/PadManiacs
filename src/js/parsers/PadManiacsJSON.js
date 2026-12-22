@@ -14,10 +14,14 @@
  * beat positions.
  */
 class PadManiacsJSON {
+  // TODO: Document this entire class
+  
+  static VERSION = 1;
+  
   static get FILENAME() { return "padmaniacs.json"; }
 
   static createEmpty() {
-    return { version: 1, markers: [] };
+    return { version: PadManiacsJSON.VERSION, markers: [] };
   }
 
   static parse(content) {

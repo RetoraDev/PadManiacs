@@ -32,12 +32,15 @@ class PyWebViewDirectoryEntry {
       readEntries: async (successCallback, errorCallback) => {
         try {
           const items = await Promise.resolve(api.fs_readdir(dirPath));
+          const base = await fs.getDataBaseUrl();
           const entries = (items || []).map(stats => {
             const entryPath = PyWebViewFileSystem.normalizePath(stats.path, !!stats.isDirectory);
             const entryName = stats.name || FileTools.getFilename(entryPath);
-            return stats.isDirectory
+            const entry = stats.isDirectory
               ? new PyWebViewDirectoryEntry(entryName, entryPath, fs)
               : new PyWebViewFileEntry(entryName, entryPath, fs);
+            entry.nativeURL = PyWebViewFileSystem.joinNativeUrl(base, entryPath, !!stats.isDirectory);
+            return entry;
           });
           successCallback(entries);
         } catch (error) {
@@ -49,6 +52,7 @@ class PyWebViewDirectoryEntry {
 
   getDirectory(path, options, successCallback, errorCallback) {
     const api = this.filesystem.api;
+    const fs = this.filesystem;
     const targetPath = PyWebViewFileSystem.join(this.fullPath, path, true);
     (async () => {
       try {
@@ -62,11 +66,13 @@ class PyWebViewDirectoryEntry {
         }
         const stats = await Promise.resolve(api.fs_stat(targetPath));
         if (!stats.isDirectory) throw new Error(`Path is not a directory: ${targetPath}`);
-        successCallback(new PyWebViewDirectoryEntry(
+        const entry = new PyWebViewDirectoryEntry(
           FileTools.getFilename(targetPath) || targetPath,
           targetPath,
-          this.filesystem
-        ));
+          fs
+        );
+        entry.nativeURL = await fs.getNativeUrl(targetPath, true);
+        successCallback(entry);
       } catch (error) {
         errorCallback(error);
       }
@@ -75,6 +81,7 @@ class PyWebViewDirectoryEntry {
 
   getFile(path, options, successCallback, errorCallback) {
     const api = this.filesystem.api;
+    const fs = this.filesystem;
     const targetPath = PyWebViewFileSystem.join(this.fullPath, path, false);
     (async () => {
       try {
@@ -90,7 +97,9 @@ class PyWebViewDirectoryEntry {
         }
         const stats = await Promise.resolve(api.fs_stat(targetPath));
         if (!stats.isFile) throw new Error(`Path is not a file: ${targetPath}`);
-        successCallback(new PyWebViewFileEntry(FileTools.getFilename(targetPath), targetPath, this.filesystem));
+        const entry = new PyWebViewFileEntry(FileTools.getFilename(targetPath), targetPath, fs);
+        entry.nativeURL = await fs.getNativeUrl(targetPath, false);
+        successCallback(entry);
       } catch (error) {
         errorCallback(error);
       }
@@ -173,12 +182,13 @@ class PyWebViewFileEntry {
     (async () => {
       try {
         const stats = await Promise.resolve(this.filesystem.api.fs_stat(this.fullPath));
+        const localURL = await this.filesystem.getNativeUrl(this.fullPath, false);
         const file = {
           name: this.name,
           size: Number(stats.size || 0),
           type: FileTools.getMimeType(this.name),
           lastModified: stats.modified ? new Date(stats.modified) : new Date(),
-          localURL: this.nativeURL,
+          localURL,
           _path: this.fullPath,
           _pywebview: true
         };
@@ -209,7 +219,49 @@ class PyWebViewFileSystem {
     const api = window.pywebview && window.pywebview.api;
     if (!api) throw new Error('PyWebView bridge not available');
     this.api = api;
-    this.basePath = 'data/';
+    this.basePath = '';
+    this._dataBaseUrl = null;
+    this._dataBaseUrlPromise = null;
+  }
+
+  /**
+   * Resolves the file:// base URL of the bridge data directory.
+   * @returns {Promise<string>} Base URL ending with a slash, or '' when unavailable
+   */
+  async getDataBaseUrl() {
+    if (this._dataBaseUrl !== null) return this._dataBaseUrl;
+    if (!this._dataBaseUrlPromise) {
+      this._dataBaseUrlPromise = Promise.resolve(
+        (this.api && typeof this.api.get_data_url === 'function') ? this.api.get_data_url() : ''
+      ).then(url => {
+        const base = String(url || '');
+        this._dataBaseUrl = base ? (base.endsWith('/') ? base : base + '/') : '';
+        return this._dataBaseUrl;
+      }).catch(() => {
+        this._dataBaseUrl = '';
+        return '';
+      });
+    }
+    return this._dataBaseUrlPromise;
+  }
+
+  /**
+   * Builds an absolute URL for a bridge-relative path.
+   * @param {string} path - Path relative to the bridge data directory
+   * @param {boolean} isDirectory - Whether the path is a directory
+   * @returns {Promise<string>} Absolute file URL, or the relative path if unavailable
+   */
+  async getNativeUrl(path, isDirectory = false) {
+    const base = await this.getDataBaseUrl();
+    return PyWebViewFileSystem.joinNativeUrl(base, path, isDirectory);
+  }
+
+  static joinNativeUrl(base, path, isDirectory = false) {
+    if (!base) return PyWebViewFileSystem.normalizePath(path, isDirectory);
+    const clean = PyWebViewFileSystem.normalizePath(path, false);
+    const encoded = clean.split('/').map(encodeURIComponent).join('/');
+    const suffix = (isDirectory && encoded && !encoded.endsWith('/')) ? '/' : '';
+    return base + encoded + suffix;
   }
 
   static normalizePath(path, isDirectory = false) {
@@ -320,7 +372,9 @@ class PyWebViewFileSystem {
       if (!exists) await Promise.resolve(this.api.fs_mkdir(dirPath, true));
       const stats = await Promise.resolve(this.api.fs_stat(dirPath));
       if (!stats.isDirectory) throw new Error(`Path is not a directory: ${dirPath}`);
-      return new PyWebViewDirectoryEntry(FileTools.getFilename(dirPath) || dirPath || '.', dirPath, this);
+      const entry = new PyWebViewDirectoryEntry(FileTools.getFilename(dirPath) || dirPath || '.', dirPath, this);
+      entry.nativeURL = await this.getNativeUrl(dirPath, true);
+      return entry;
     } catch (error) {
       console.error('[PyWebViewFileSystem] getDirectory failed', dirPath, error);
       throw error;

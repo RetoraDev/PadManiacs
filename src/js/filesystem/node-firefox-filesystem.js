@@ -14,7 +14,7 @@ class NodeFirefoxDirectoryEntry {
     this.name = name;
     this.fullPath = NodeFirefoxFileSystem.normalizePath(fullPath, true);
     this.filesystem = fileSystem;
-    this.nativeURL = this.fullPath;
+    this.nativeURL = NodeFirefoxFileSystem.toDataUrl(this.fullPath, true);
   }
 
   createReader() {
@@ -100,7 +100,7 @@ class NodeFirefoxFileEntry {
     this.name = name;
     this.fullPath = NodeFirefoxFileSystem.normalizePath(fullPath, false);
     this.filesystem = fileSystem;
-    this.nativeURL = this.fullPath;
+    this.nativeURL = NodeFirefoxFileSystem.toDataUrl(this.fullPath);
   }
 
   createWriter(successCallback, errorCallback) {
@@ -153,7 +153,7 @@ class NodeFirefoxFileEntry {
  */
 class NodeFirefoxFileSystem {
   constructor() {
-    this.basePath = 'data/';
+    this.basePath = '';
     this.apiBase = NodeFirefoxFileSystem.getApiBase();
   }
 
@@ -161,6 +161,22 @@ class NodeFirefoxFileSystem {
     if (typeof window !== 'undefined' && window.__PM_NODE_FIREFOX_API__) return String(window.__PM_NODE_FIREFOX_API__);
     if (typeof location !== 'undefined' && /^https?:/i.test(location.origin)) return location.origin + '/__pm__';
     return 'http://127.0.0.1:4173/__pm__';
+  }
+
+  static getDataOrigin() {
+    if (typeof window !== 'undefined' && window.__PM_NODE_FIREFOX_API__) {
+      try { return new URL(window.__PM_NODE_FIREFOX_API__).origin; } catch (e) {}
+    }
+    if (typeof location !== 'undefined' && location.origin && /^https?:\/\//i.test(location.origin)) return location.origin;
+    return 'http://127.0.0.1:4173';
+  }
+
+  static toDataUrl(path, isDirectory = false) {
+    const raw = String(path == null ? '' : path).replace(/\\/g, '/').replace(/^\/+/, '');
+    const trimmed = raw.replace(/\/+$/, '');
+    const encoded = trimmed.split('/').map(encodeURIComponent).join('/');
+    const suffix = ((isDirectory || /\/$/.test(raw)) && encoded) ? '/' : '';
+    return NodeFirefoxFileSystem.getDataOrigin() + '/__pmdata__/' + encoded + suffix;
   }
 
   async _call(endpoint, payload = {}) {

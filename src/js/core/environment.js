@@ -17,10 +17,10 @@ const CURRENT_ENVIRONMENT = %;
 const CORDOVA_EXTERNAL_DIRECTORY = "PadManiacs/";
 /** @type {string} External directory path for NW.js */
 const NWJS_EXTERNAL_DIRECTORY = "data/";
-/** @type {string} External directory path for pywebview */
-const PYWEBVIEW_EXTERNAL_DIRECTORY = "data/";
-/** @type {string} External directory path for node-firefox localhost wrapper */
-const NODE_FIREFOX_EXTERNAL_DIRECTORY = "data/";
+/** @type {string} External directory path for pywebview (bridge is already rooted at data/) */
+const PYWEBVIEW_EXTERNAL_DIRECTORY = "";
+/** @type {string} External directory path for node-firefox localhost wrapper (bridge is already rooted at data/) */
+const NODE_FIREFOX_EXTERNAL_DIRECTORY = "";
 /** @type {string} Current external directory path */
 const EXTERNAL_DIRECTORY = CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA
   ? CORDOVA_EXTERNAL_DIRECTORY

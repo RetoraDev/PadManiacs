@@ -18,14 +18,22 @@ class LoadPlatform {
    * Detects the current environment: on Cordova it injects cordova.js and waits for
    * the device to be ready, otherwise it builds the folder structure immediately.
    */
-  create() {
+  async create() {
     this.progressText = new ProgressText("");
     
     if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA && typeof window.cordova == 'undefined') {
       this.loadScript();
-    } else {
-      this.createFolderStructure();
+      return;
     }
+
+    if (CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW) {
+      const ready = await FileSystemTools.waitForPyWebView();
+      if (!ready) {
+        console.warn("[LoadPlatform] pywebview bridge did not become ready; filesystem may be unavailable");
+      }
+    }
+
+    this.createFolderStructure();
   }
   /**
    * Shows the loading dots, injects the cordova.js script into the page, and registers
@@ -56,7 +64,7 @@ class LoadPlatform {
    * @returns {Promise<void>} Resolves once the folders have been created
    */
   async createFolderStructure() {
-    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
+    if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
       try {
         this.fileSystemTools = new FileSystemTools();
         const fileSystem = this.fileSystemTools;

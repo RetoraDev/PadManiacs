@@ -466,8 +466,7 @@ class Play {
     if (cache.key === url && cache.buffer) {
       this.audioBuffer = cache.buffer;
     } else {
-      const response = await fetch(url);
-      const arrayBuffer = await response.arrayBuffer();
+      const arrayBuffer = await FileTools.fetchUrlAsArrayBuffer(url);
       this.audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
       cache.key = url;
       cache.buffer = this.audioBuffer;

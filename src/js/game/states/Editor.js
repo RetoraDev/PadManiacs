@@ -851,8 +851,7 @@ class Editor {
     this.showLoadingScreen(__("Synchronizing Audio||Sincronizando Audio"));
     try {
       const ctx = this.ensureEditorAudioContext();
-      const response = await fetch(sourceUrl);
-      const arrayBuffer = await response.arrayBuffer();
+      const arrayBuffer = await FileTools.fetchUrlAsArrayBuffer(sourceUrl);
       this.audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
       cache.key = sourceUrl;
       cache.buffer = this.audioBuffer;
@@ -3075,11 +3074,10 @@ class Editor {
     if (CURRENT_ENVIRONMENT === ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT === ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT === ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT === ENVIRONMENT.NODE_FIREFOX) {
       const fileSystem = new FileSystemTools();
       const outputDir = await this.getEditorOutputDir(fileSystem);
-      const subdir = await this.getUniqueExportSubdir(fileSystem, outputDir, baseName);
       for (const entry of entries) {
         const savable = await this.toSavableData(entry.data);
         if (savable == null) continue;
-        await fileSystem.saveFile(subdir, savable, entry.filename);
+        await fileSystem.saveFile(outputDir, savable, FileTools.appendAfterFileName(entry.filename, `_${Date.now()}`));
       }
       return true;
     }

@@ -68,6 +68,9 @@ class PadManiacsApi:
     def get_data_dir(self) -> str:
         return str(self.data_dir)
 
+    def get_data_url(self) -> str:
+        return self.data_dir.as_uri()
+
     # Filesystem API (data-dir sandboxed)
     def fs_exists(self, path: str = "") -> bool:
         return self._resolve_data_path(path).exists()

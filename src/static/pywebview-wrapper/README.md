@@ -37,3 +37,4 @@ chmod +x run.sh
 ## Bridge
 - Exposed by pywebview as `window.pywebview.api` when available.
 - Filesystem methods are restricted to `data/`.
+- The bridge exposes `get_data_url`, letting JS build absolute `file://` URLs for data files.
