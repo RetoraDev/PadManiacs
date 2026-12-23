@@ -1236,22 +1236,71 @@ class Editor {
   }
 
   /**
+   * Returns the current snap division limited to the finest supported grid.
+   * @returns {number} Effective snap division denominator.
+   */
+  getSnapDivision() {
+    return Math.max(1, Math.min(192, Number(this.snapDivision) || 4));
+  }
+
+  /**
    * Returns the grid division size used for snapping.
    * @returns {number} Division size in beats.
    */
   getDivisionSize() {
-    return 4 / this.snapDivision;
+    return 4 / this.getSnapDivision();
   }
 
   /**
-   * Snaps a beat value to the current grid division.
+   * Snaps a beat value to a grid division.
    * @param {number} beat - Beat value to snap.
+   * @param {number} [division] - Grid denominator; defaults to the active snap.
    * @returns {number} The snapped beat value.
    */
-  getSnappedBeat(beat) {
-    const d = this.snapDivision || 4;
-    const index = Math.round((beat * d) / 4);
+  getSnappedBeat(beat, division = this.getSnapDivision()) {
+    const d = Math.max(1, Math.min(192, Number(division) || 4));
+    const value = Number(beat);
+    if (!isFinite(value)) return 0;
+    const index = Math.round((value * d) / 4);
     return Math.max(0, parseFloat(((index * 4) / d).toFixed(10)));
+  }
+
+  /**
+   * Returns whether a beat falls outside the finest valid plane grid.
+   * @param {number} beat - Beat position to test.
+   * @returns {boolean} True when the beat is not aligned to the finest grid.
+   */
+  isOffGridBeat(beat) {
+    const value = Number(beat);
+    if (!isFinite(value)) return false;
+    return Math.abs(value - this.getSnappedBeat(value, 192)) > 1e-6;
+  }
+
+  /**
+   * Finds a nearby off-grid event without moving the editing cursor off-grid.
+   * @param {Array} events - Event array to search.
+   * @param {Function|null} [matches] - Optional additional event predicate.
+   * @param {number} [beat] - Beat anchor; defaults to the current cursor beat.
+   * @returns {Object|undefined} The nearest matching off-grid event, if any.
+   */
+  findNearbyOffGridEvent(events, matches = null, beat = this.cursorBeat) {
+    if (!Array.isArray(events)) return undefined;
+    const anchor = isFinite(beat) ? Number(beat) : 0;
+    const tolerance = this.getDivisionSize() / 2;
+    let nearest;
+    let nearestDistance = Infinity;
+
+    for (const event of events) {
+      if (!event || !isFinite(event.beat) || !this.isOffGridBeat(event.beat)) continue;
+      if (matches && !matches(event)) continue;
+      const distance = Math.abs(event.beat - anchor);
+      if (distance <= tolerance + 1e-9 && distance < nearestDistance) {
+        nearest = event;
+        nearestDistance = distance;
+      }
+    }
+
+    return nearest;
   }
 
   /**
@@ -1262,7 +1311,7 @@ class Editor {
    * @returns {number} Target snapped beat.
    */
   getSteppedBeat(beat, deltaBeat) {
-    const d = this.snapDivision || 4;
+    const d = this.getSnapDivision();
     const step = 4 / d;
     if (!d || !isFinite(step) || step <= 0 || !isFinite(deltaBeat) || deltaBeat === 0) {
       return this.getSnappedBeat(beat);
@@ -1445,12 +1494,12 @@ class Editor {
         this.updateCursorPosition();
       } else {
         // Long press - add stop
-        const beat = stopDuration > 0 ? this.holdSelectStartTime : this.holdSelectStartTime + stopDuration;
+        const stopBeat = this.getSnappedBeat(stopDuration > 0 ? this.holdSelectStartTime : this.holdSelectStartTime + stopDuration);
         
         this.song.chart.stops.push({
-          beat: beat,
+          beat: stopBeat,
           len: this.chartRenderer.beatToSec(stopDuration),
-          sec: this.chartRenderer.beatToSec(beat)
+          sec: this.chartRenderer.beatToSec(stopBeat)
         });
         this.song.chart.stops.sort((a, b) => a.beat - b.beat);
         this.rearrangeNotes();
@@ -1661,7 +1710,7 @@ class Editor {
    * @param {number} [beat] - Beat to snap; defaults to the current cursor beat.
    */
   snapCursor(beat) {
-    this.cursorBeat = this.getSnappedBeat(beat || this.cursorBeat);
+    this.cursorBeat = this.getSnappedBeat(beat !== undefined ? beat : this.cursorBeat);
   }
 
   /**
@@ -1723,10 +1772,7 @@ class Editor {
    * Toggles selection of the note at the current cursor; clears when none.
    */
   toggleNoteSelection() {
-    const diff = this.song.chart.difficulties[this.currentDifficultyIndex];
-    const notes = this.song.chart.notes[diff.type + diff.rating] || [];
-
-    const noteAtCursor = notes.find(note => note.column === this.cursorColumn && Math.abs(note.beat - this.cursorBeat) < 0.001);
+    const noteAtCursor = this.getNoteAt(this.cursorColumn, this.cursorBeat);
 
     if (noteAtCursor) {
       const index = this.selectedNotes.indexOf(noteAtCursor);
@@ -1767,6 +1813,7 @@ class Editor {
   placeNote(column, beat, replace = false, mine = false, quick = false) {
     if (this.isPlaying) return;
 
+    beat = this.getSnappedBeat(beat);
     const diff = this.song.chart.difficulties[this.currentDifficultyIndex];
     const notes = this.song.chart.notes[diff.type + diff.rating] || [];
 
@@ -1834,12 +1881,15 @@ class Editor {
   placeFreeze(column, startBeat, duration, type = "2", quick = false) {
     if (this.isPlaying) return;
 
+    const snappedStart = this.getSnappedBeat(startBeat);
+    const snappedEnd = Math.max(snappedStart, this.getSnappedBeat(startBeat + duration));
+    const snappedDuration = snappedEnd - snappedStart;
     const notes = this.getCurrentChartNotes();
 
     // Remove any existing notes in the freeze range
     for (let i = notes.length - 1; i >= 0; i--) {
       const note = notes[i];
-      if (note.column === this.cursorColumn && note.beat >= startBeat && note.beat <= startBeat + duration) {
+      if (note.column === this.cursorColumn && note.beat >= snappedStart && note.beat <= snappedEnd) {
         this.chartRenderer.killNote(note);
         notes.splice(i, 1);
       }
@@ -1847,13 +1897,13 @@ class Editor {
 
     const newNote = {
       type: type,
-      beat: startBeat,
-      sec: this.chartRenderer.beatToSec(startBeat),
+      beat: snappedStart,
+      sec: this.chartRenderer.beatToSec(snappedStart),
       column: column,
-      beatLength: duration,
-      secLength: this.chartRenderer.beatToSec(startBeat + duration) - this.chartRenderer.beatToSec(startBeat),
-      beatEnd: startBeat + duration,
-      secEnd: this.chartRenderer.beatToSec(startBeat + duration)
+      beatLength: snappedDuration,
+      secLength: this.chartRenderer.beatToSec(snappedEnd) - this.chartRenderer.beatToSec(snappedStart),
+      beatEnd: snappedEnd,
+      secEnd: this.chartRenderer.beatToSec(snappedEnd)
     };
     notes.push(newNote);
     
@@ -2049,20 +2099,21 @@ class Editor {
    */
   getNoteAt(column, beat) {
     const notes = this.getCurrentChartNotes();
-    return notes.find(n => n.column === column && Math.abs(n.beat - beat) < 0.001);
+    const exactNote = notes.find(n => n.column === column && Math.abs(n.beat - beat) < 0.001);
+    return exactNote || this.findNearbyOffGridEvent(notes, n => n.column === column, beat);
   }
   
   /**
    * Deletes the note at a given column and beat, if one exists.
    * @param {number} column - Column to inspect (0 to 3).
-   * @param {number} beat - Exact beat position to match.
+   * @param {number} beat - Beat position to match.
    */
   deleteNoteAt(column, beat) {
     const notes = this.getCurrentChartNotes();
-    const index = notes.findIndex(n => n.column === column && Math.abs(n.beat - beat) < 0.001);
-    if (index !== -1) {
-      this.chartRenderer.killNote(notes[index]);
-      notes.splice(index, 1);
+    const note = this.getNoteAt(column, beat);
+    if (note) {
+      this.chartRenderer.killNote(note);
+      notes.splice(notes.indexOf(note), 1);
       this.updateInfoText();
     }
     this.refreshMetronome();
@@ -2441,13 +2492,36 @@ class Editor {
   }
 
   /**
+   * Snaps a note, including both freeze endpoints, to the current grid.
+   * @param {Object} note - Note to snap in place.
+   */
+  snapNoteToGrid(note) {
+    if (!note) return;
+    const startBeat = this.getSnappedBeat(note.beat);
+    let endBeat = startBeat;
+
+    if (note.type === "2" || note.type === "4") {
+      const rawEnd = note.beatEnd !== undefined ? note.beatEnd : (note.beatLength !== undefined ? note.beat + note.beatLength : startBeat);
+      endBeat = Math.max(startBeat, this.getSnappedBeat(rawEnd));
+    }
+
+    note.beat = startBeat;
+    note.sec = this.chartRenderer.beatToSec(startBeat);
+
+    if (note.type === "2" || note.type === "4") {
+      note.beatEnd = endBeat;
+      note.beatLength = endBeat - startBeat;
+      note.secEnd = this.chartRenderer.beatToSec(endBeat);
+      note.secLength = note.secEnd - note.sec;
+    }
+  }
+
+  /**
    * Snaps the currently selected notes to the grid division.
    */
   alignToBeatDivision() {
     if (this.selectedNotes.length === 1) {
-      const note = this.selectedNotes[0];
-      note.beat = this.getSnappedBeat(note.beat);
-      note.sec = this.chartRenderer.beatToSec(note.beat);
+      this.snapNoteToGrid(this.selectedNotes[0]);
       this.refreshSelectedNotes();
       this.refreshMetronome();
       this.sortNotes();
@@ -2455,13 +2529,10 @@ class Editor {
   }
 
   /**
-   * Snaps all notes in the current chart to the grid division.
+   * Snaps all selected notes to the grid division.
    */
   alignAllToBeatDivision() {
-    this.selectedNotes.forEach(note => {
-      note.beat = this.getSnappedBeat(note.beat);
-      note.sec = this.chartRenderer.beatToSec(note.beat);
-    });
+    this.selectedNotes.forEach(note => this.snapNoteToGrid(note));
     this.refreshSelectedNotes();
     this.refreshMetronome();
     this.sortNotes();
@@ -4266,6 +4337,7 @@ class Editor {
    * Adds a new BPM change at the current cursor beat.
    */
   addBPMChange() {
+    const beat = this.getSnappedBeat(this.cursorBeat);
     this.numberInput({
       value: 120,
       min: 0,
@@ -4273,9 +4345,9 @@ class Editor {
       decimals: 2,
       onConfirm: (value) => {
         this.song.chart.bpmChanges.push({
-          beat: this.cursorBeat,
+          beat: beat,
           bpm: value,
-          sec: this.chartRenderer.beatToSec(this.cursorBeat)
+          sec: this.chartRenderer.beatToSec(beat)
         });
         this.song.chart.bpmChanges.sort((a, b) => a.beat - b.beat);
         this.rearrangeNotes();
@@ -4290,7 +4362,9 @@ class Editor {
    * @returns {Object|undefined} The matching BPM change.
    */
   getBPMChange() {
-    return this.song.chart.bpmChanges.find(bpm => Math.abs(bpm.beat - this.cursorBeat) < 0.001);
+    const bpmChanges = this.song.chart.bpmChanges || [];
+    const exact = bpmChanges.find(bpm => Math.abs(bpm.beat - this.cursorBeat) < 0.001);
+    return exact || this.findNearbyOffGridEvent(bpmChanges, null, this.cursorBeat);
   }
 
   /**
@@ -4333,6 +4407,7 @@ class Editor {
    * Adds a new stop duration at the current cursor beat.
    */
   addStop() {
+    const beat = this.getSnappedBeat(this.cursorBeat);
     this.numberInput({
       value: 1,
       min: 0,
@@ -4340,9 +4415,9 @@ class Editor {
       decimals: 3,
       onConfirm: (length) => {
         this.song.chart.stops.push({
-          beat: this.cursorBeat,
+          beat: beat,
           len: length,
-          sec: this.chartRenderer.beatToSec(this.cursorBeat)
+          sec: this.chartRenderer.beatToSec(beat)
         });
         this.song.chart.stops.sort((a, b) => a.beat - b.beat);
         this.rearrangeNotes();
@@ -4356,7 +4431,9 @@ class Editor {
    * @returns {Object|undefined} The matching stop entry.
    */
   getStop() {
-    return this.song.chart.stops.find(s => Math.abs(s.beat - this.cursorBeat) < 0.001);
+    const stops = this.song.chart.stops || [];
+    const exact = stops.find(s => Math.abs(s.beat - this.cursorBeat) < 0.001);
+    return exact || this.findNearbyOffGridEvent(stops, null, this.cursorBeat);
   }
 
   /**
@@ -4398,12 +4475,13 @@ class Editor {
    * Adds a background change at the cursor from a picked image or video file.
    */
   addBGChange() {
+    const beat = this.getSnappedBeat(this.cursorBeat);
     this.pickFile("image/*,video/*", async event => {
       const file = event.target.files[0];
       const fileType = file.type.includes("video") ? "video" : "image";
       const url = URL.createObjectURL(file);
       this.song.chart.backgrounds.push({
-        beat: this.cursorBeat,
+        beat: beat,
         file: file.name,
         url: url,
         opacity: 1,
@@ -4423,7 +4501,7 @@ class Editor {
    */
   addNoSongBgChange() {
     this.song.chart.backgrounds.push({
-      beat: this.cursorBeat,
+      beat: this.getSnappedBeat(this.cursorBeat),
       file: "-nosongbg-",
       url: "",
       opacity: 1,
@@ -4440,7 +4518,9 @@ class Editor {
    * @returns {Object|undefined} The matching background change.
    */
   getBGChange() {
-    return this.song.chart.backgrounds.find(bg => Math.abs(bg.beat - this.cursorBeat) < 0.001);
+    const backgrounds = this.song.chart.backgrounds || [];
+    const exact = backgrounds.find(bg => Math.abs(bg.beat - this.cursorBeat) < 0.001);
+    return exact || this.findNearbyOffGridEvent(backgrounds, null, this.cursorBeat);
   }
   
   /**
