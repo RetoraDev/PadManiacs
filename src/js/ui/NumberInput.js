@@ -44,7 +44,8 @@ class NumberInput extends TextInput {
     const initialValue = typeof config.text === 'number' ? config.text : parseFloat(config.text) || 0;
     const baseStep = (typeof config.step === 'number' && config.step > 0) ? config.step : Math.pow(10, -config.decimals);
     const clampedValue = Math.min(config.max, Math.max(config.min, initialValue));
-    const displayText = config.decimals > 0 ? clampedValue.toFixed(config.decimals) : Math.round(clampedValue).toString();
+    let displayText = config.decimals > 0 ? clampedValue.toFixed(config.decimals).replace(/0+$/, '').replace(/\.$/, '') : Math.round(clampedValue).toString();
+    if (displayText === '-0' || displayText === '') displayText = '0';
 
     super({
       text: displayText,
@@ -75,7 +76,7 @@ class NumberInput extends TextInput {
     this.step = baseStep;
     this.stepPrecision = this._countDecimals(baseStep, config.decimals);
 
-    this.currentIndex = this.getLastDigitIndex();
+    this.currentIndex = this.text.length;
     this.updateCursor();
   }
 
@@ -92,8 +93,19 @@ class NumberInput extends TextInput {
   }
 
   formatValue(value) {
-    if (this.decimals > 0) return value.toFixed(this.decimals);
+    if (this.decimals > 0) {
+      let text = value.toFixed(this.decimals).replace(/0+$/, '').replace(/\.$/, '');
+      if (text === '-0' || text === '') text = '0';
+      return text;
+    }
     return Math.round(value).toString();
+  }
+
+  formatWithDecimals(value, decimals) {
+    const d = Math.max(0, Math.min(12, decimals));
+    let text = value.toFixed(d);
+    if (/^-0(\.0+)?$/.test(text)) text = text.slice(1);
+    return text;
   }
 
   snapToStep(value) {
@@ -131,17 +143,8 @@ class NumberInput extends TextInput {
     return 0;
   }
 
-  clampCursorToDigit() {
-    if (this.text.length === 0) { this.currentIndex = 0; return; }
-    if (this.currentIndex >= 0 && this.currentIndex < this.text.length && /[0-9]/.test(this.text[this.currentIndex])) return;
-    let left = Math.min(this.currentIndex, this.text.length - 1);
-    let right = Math.max(this.currentIndex, 0);
-    while (left >= 0 || right < this.text.length) {
-      if (left >= 0 && /[0-9]/.test(this.text[left])) { this.currentIndex = left; return; }
-      if (right < this.text.length && /[0-9]/.test(this.text[right])) { this.currentIndex = right; return; }
-      left--; right++;
-    }
-    this.currentIndex = this.getLastDigitIndex();
+  clampCursor() {
+    this.currentIndex = Math.max(0, Math.min(this.currentIndex, this.text.length));
   }
 
   getExponentAt(index, text) {
@@ -207,42 +210,207 @@ class NumberInput extends TextInput {
    * @param {string} dir - 'left' or 'right'
    */
   moveCursor(dir) {
-    if (dir === 'left' || dir === 'right') {
-      this.clampCursorToDigit();
-      const delta = dir === 'left' ? -1 : 1;
-      let i = this.currentIndex + delta;
-      while (i >= 0 && i < this.text.length) {
-        if (/[0-9]/.test(this.text[i])) {
-          this.currentIndex = i;
-          this.updateCursor();
-          return;
-        }
-        i += delta;
-      }
-      this.updateCursor();
-      return;
+    if (dir === 'left') {
+      this.currentIndex = Math.max(0, this.currentIndex - 1);
+    } else if (dir === 'right') {
+      this.currentIndex = Math.min(this.text.length, this.currentIndex + 1);
+    } else {
+      super.moveCursor(dir);
     }
-    super.moveCursor(dir);
-    this.clampCursorToDigit();
+    this.clampCursor();
     this.updateCursor();
   }
 
-  adjustAtCursor(direction) {
-    this.clampCursorToDigit();
+  insertCharacter(input) {
+    if (input === '.') {
+      const moved = this.moveDecimalPoint();
+      this.afterEdit();
+      if (moved && this.text.includes('.')) {
+        this.currentIndex = this.text.indexOf('.') + 1;
+        this.clampCursor();
+        this.updateCursor();
+      }
+      return;
+    }
+    if (/[0-9]/.test(input)) {
+      if (!this.validateCharInput(input)) return;
+      this.insertDigit(input);
+      return;
+    }
+    super.insertCharacter(input);
+    this.afterEdit();
+  }
+
+  isAbsoluteZero() {
+    return this.text.length > 0 && parseFloat(this.text) === 0 && !/[1-9]/.test(this.text);
+  }
+
+  insertDigit(digit) {
+    this.clampCursor();
+    if (digit !== '0' && this.isAbsoluteZero()) {
+      let zeroIndex = -1;
+      if (this.currentIndex < this.text.length && this.text[this.currentIndex] === '0') {
+        zeroIndex = this.currentIndex;
+      } else if (this.currentIndex >= this.text.length) {
+        zeroIndex = this.text.lastIndexOf('0');
+      }
+      if (zeroIndex !== -1) {
+        this.text = this.text.slice(0, zeroIndex) + digit + this.text.slice(zeroIndex + 1);
+        this.currentIndex = zeroIndex + 1;
+        this.afterEdit();
+        return;
+      }
+    }
     const idx = this.currentIndex;
-    if (idx < 0 || idx >= this.text.length || !/[0-9]/.test(this.text[idx])) return;
-    const exp = this.getExponentAt(idx, this.text);
+    this.text = this.text.slice(0, idx) + digit + this.text.slice(idx);
+    this.currentIndex = idx + 1;
+    this.afterEdit();
+  }
+
+  moveDecimalPoint() {
+    if (this.decimals <= 0) return false;
+    const cursor = Math.max(0, Math.min(this.currentIndex, this.text.length));
+    const cleaned = this.text.replace('.', '');
+    if (cleaned.length === 0) return false;
+    const insertAt = Math.min(cursor, cleaned.length);
+    if (insertAt === 0) {
+      if (cleaned[0] === '-') {
+        this.text = '-0.' + cleaned.slice(1);
+        this.currentIndex = 2;
+      } else {
+        this.text = '0.' + cleaned;
+        this.currentIndex = 1;
+      }
+    } else if (insertAt === 1 && cleaned[0] === '-') {
+      this.text = '-0.' + cleaned.slice(1);
+      this.currentIndex = 2;
+    } else {
+      this.text = cleaned.slice(0, insertAt) + '.' + cleaned.slice(insertAt);
+      this.currentIndex = insertAt;
+    }
+    return true;
+  }
+
+  erase() {
+    if (this.text.length === 0) return;
+    if (this.currentIndex >= this.text.length) {
+      this.text = this.text.slice(0, -1);
+      this.currentIndex = this.text.length;
+    } else {
+      this.text = this.text.slice(0, this.currentIndex) + this.text.slice(this.currentIndex + 1);
+      this.currentIndex = Math.max(0, this.currentIndex - 1);
+    }
+    if (this.text === '') {
+      this.setValue(this.min, null);
+      return;
+    }
+    this.afterEdit();
+  }
+
+  trimLeadingZeros() {
+    const signLen = this.text[0] === '-' ? 1 : 0;
+    const dot = this.text.indexOf('.');
+    const intEnd = dot === -1 ? this.text.length : dot;
+    let start = signLen;
+    while (start < intEnd && this.text[start] === '0') start++;
+    let removeCount = 0;
+    if (start === intEnd) {
+      const intLen = intEnd - signLen;
+      if (intLen > 1) {
+        removeCount = intLen - 1;
+      } else if (intLen === 0 && dot !== -1 && dot === signLen) {
+        this.text = this.text.slice(0, signLen) + '0' + this.text.slice(signLen);
+        if (this.currentIndex >= signLen) this.currentIndex++;
+        return;
+      }
+    } else {
+      removeCount = start - signLen;
+    }
+    if (removeCount > 0) {
+      this.text = this.text.slice(0, signLen) + this.text.slice(signLen + removeCount);
+      if (this.currentIndex > signLen) {
+        this.currentIndex = Math.max(signLen, this.currentIndex - removeCount);
+      }
+    }
+  }
+
+  trimExcessDecimals() {
+    if (this.decimals <= 0) {
+      const dot = this.text.indexOf('.');
+      if (dot !== -1) {
+        this.text = this.text.slice(0, dot);
+        if (this.currentIndex > dot) this.currentIndex = dot;
+      }
+      return;
+    }
+    const dot = this.text.indexOf('.');
+    if (dot === -1) return;
+    const maxLen = dot + 1 + this.decimals;
+    if (this.text.length > maxLen) {
+      this.text = this.text.slice(0, maxLen);
+      if (this.currentIndex > maxLen) this.currentIndex = maxLen;
+    }
+  }
+
+  afterEdit() {
+    this.trimLeadingZeros();
+    this.trimExcessDecimals();
+    this.clampCursor();
+    const value = parseFloat(this.text);
+    if (isFinite(value) && (value < this.min || value > this.max)) {
+      this.text = this.formatValue(Math.min(this.max, Math.max(this.min, value)));
+      this.clampCursor();
+    }
+    this.updateCursor();
+  }
+
+  scaleValue(factor) {
+    const anchor = this.currentIndex < this.text.length && /[0-9]/.test(this.text[this.currentIndex]) ? this.currentIndex : null;
+    this.setValue(this.getNumericValue() * factor, anchor);
+  }
+
+  findAdjustDigitIndex() {
+    const t = this.text;
+    for (let i = this.currentIndex; i < t.length; i++) {
+      if (/[0-9]/.test(t[i])) return i;
+    }
+    for (let i = Math.min(this.currentIndex, t.length - 1); i >= 0; i--) {
+      if (/[0-9]/.test(t[i])) return i;
+    }
+    return -1;
+  }
+
+  adjustAtCursor(direction) {
+    this.clampCursor();
+    const idx = this.findAdjustDigitIndex();
+    if (idx < 0) return;
+    const text = this.text;
+    const exp = this.getExponentAt(idx, text);
     if (exp == null) return;
-    let delta = Math.pow(10, exp);
-    if (!isFinite(delta) || delta <= 0) delta = this.step;
-    if (delta < this.step) delta = this.step;
-    delta = this.snapToStep(delta);
-    if (delta <= 0) delta = this.step;
-    const val = this.getNumericValue();
-    let next = val + direction * delta;
-    next = this.snapToStep(next);
-    next = Math.min(this.max, Math.max(this.min, next));
-    this.setValue(next, idx);
+    const dot = text.indexOf('.');
+    const decimalsCount = dot === -1 ? 0 : text.length - dot - 1;
+    const value = parseFloat(text);
+    if (!isFinite(value)) return;
+    const step = Math.pow(10, exp);
+    let next = value + direction * step;
+    let clamped = false;
+    if (next < this.min) { next = this.min; clamped = true; }
+    if (next > this.max) { next = this.max; clamped = true; }
+    if (Object.is(next, -0)) next = 0;
+    const wasOnDot = this.currentIndex < text.length && text[this.currentIndex] === '.';
+    let result = this.formatWithDecimals(next, clamped ? Math.max(decimalsCount, this._countDecimals(next, 0)) : decimalsCount);
+    if (dot !== -1 && decimalsCount === 0 && !clamped) result += '.';
+    if (Math.abs(parseFloat(result) - next) > 1e-9) result = this.formatValue(next);
+    this.text = result;
+    if (wasOnDot && this.text.includes('.')) {
+      this.currentIndex = this.text.indexOf('.');
+    } else {
+      let ni = this.getIndexForExponent(exp, this.text);
+      if (ni == null) ni = this.getNearestIndexForExponent(exp, this.text);
+      this.currentIndex = ni != null ? ni : this.getLastDigitIndex();
+    }
+    this.clampCursor();
+    this.updateCursor();
   }
 
   /**
@@ -270,7 +438,12 @@ class NumberInput extends TextInput {
           return;
         case 'erase':
           this.erase();
-          this.clampAndUpdateDisplay(true);
+          return;
+        case 'double':
+          this.scaleValue(2);
+          return;
+        case 'half':
+          this.scaleValue(0.5);
           return;
         case 'clear':
           this.clear();
@@ -280,7 +453,6 @@ class NumberInput extends TextInput {
     }
 
     this.insertCharacter(input);
-    this.clampAndUpdateDisplay(true);
   }
 
   /**
@@ -313,40 +485,11 @@ class NumberInput extends TextInput {
       if (ni == null) ni = this.getNearestIndexForExponent(exp, this.text);
       this.currentIndex = ni != null ? ni : this.getLastDigitIndex();
     } else if (anchorIndex == null) {
-      this.currentIndex = this.getLastDigitIndex();
+      this.currentIndex = this.text.length;
     } else {
       this.currentIndex = Math.min(oldIndex, this.text.length - 1);
     }
-    this.clampCursorToDigit();
-    this.updateCursor();
-  }
-
-  /**
-   * Reclamps the current text's value and refreshes its formatted display.
-   */
-  clampAndUpdateDisplay(preserveCursor = false) {
-    const exp = preserveCursor ? this.getExponentAt(this.currentIndex, this.text) : null;
-    const oldIndex = this.currentIndex;
-    let value = this.getNumericValue();
-    value = this.snapToStep(Math.min(this.max, Math.max(this.min, value)));
-    const newDisplay = this.formatValue(value);
-    if (this.text !== newDisplay) {
-      this.text = newDisplay;
-      if (exp != null) {
-        let ni = this.getIndexForExponent(exp, this.text);
-        if (ni == null) ni = this.getNearestIndexForExponent(exp, this.text);
-        this.currentIndex = ni != null ? ni : this.getLastDigitIndex();
-      } else if (preserveCursor) {
-        this.currentIndex = Math.min(oldIndex, this.text.length - 1);
-      } else {
-        this.currentIndex = this.getLastDigitIndex();
-      }
-    } else if (preserveCursor) {
-      this.currentIndex = oldIndex;
-    } else {
-      this.currentIndex = this.getLastDigitIndex();
-    }
-    this.clampCursorToDigit();
+    this.clampCursor();
     this.updateCursor();
   }
 
