@@ -577,24 +577,23 @@ class BuildSystem {
       // Remove ALL existing script tags and replace with single game.js
       htmlContent = htmlContent.replace(/<script src="[^"]*"><\/script>\s*/g, '');
       
-      // Build the proper script tags in correct order
-      let scriptTags = '';
+      // Build script tags: libraries in head, game.js at end of body
+      let libScriptTags = '';
+      libScriptTags += `  <script src="./lib/${this.config.flags.debug ? 'phaser.js' : 'phaser.min.js'}"></script>\n`;
+      libScriptTags += '  <script src="./lib/jszip.js"></script>\n';
+      libScriptTags += '  <script src="./lib/eruda.js"></script>\n';
+      const gameScriptTag = '  <script src="./js/game.js"></script>\n';
       
-      // Add phaser from lib (always first)
-      scriptTags += `  <script src="./lib/${this.config.flags.debug ? 'phaser.js' : 'phaser.min.js'}"></script>\n`;
-      
-      // Add eruda too and jszip
-      scriptTags += '  <script src="./lib/jszip.js"></script>\n';
-      scriptTags += '  <script src="./lib/eruda.js"></script>\n';
-      
-      // Add the concatenated game.js
-      scriptTags += '  <script src="./js/game.js"></script>\n';
-      
-      // Replace the head section to include scripts
       htmlContent = htmlContent.replace(
         /(<head>[\s\S]*?)(<\/head>)/,
-        `$1\n${scriptTags}$2`
+        `$1\n${libScriptTags}$2`
       );
+      
+      if (htmlContent.includes('</body>')) {
+        htmlContent = htmlContent.replace('</body>', `${gameScriptTag}</body>`);
+      } else {
+        htmlContent += `\n${gameScriptTag}`;
+      }
       
       // Add debug initialization script if needed
       if (this.config.flags.debug) {
@@ -705,10 +704,9 @@ class BuildSystem {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <title>PadManiacs</title>
-  <script src="./lib/${this.config.flags.debug ? 'phaser.js' : 'phaser.min.js'}"></script>
-  <script src="./js/game.js"></script>
   <link rel="stylesheet" href="./css/style.css">
   <link rel="icon" href="./favicon.png">
+  <script src="./lib/${this.config.flags.debug ? 'phaser.js' : 'phaser.min.js'}"></script>
 </head>
 <body>
   <div id="game"></div>
@@ -731,6 +729,7 @@ class BuildSystem {
     <div id="controller_a" class="roundBtn">A</div>
   </div>
   <div id="debug"></div>
+  <script src="./js/game.js"></script>
 </body>
 </html>`;
   }
