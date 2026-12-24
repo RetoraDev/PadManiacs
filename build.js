@@ -469,35 +469,44 @@ class BuildSystem {
     }
   }
 
-  copyLibFiles() {
+  copyLibFiles(platform = 'web') {
     this.log('Copying lib files...', 'info');
     
     const libDest = path.join(this.config.distDir, 'lib');
     this.ensureDir(libDest);
     
-    // Copy Phaser to lib folder
-    const phaserLib = this.config.flags.debug ? 'phaser.js' : 'phaser.min.js';
-    const phaserSrc = path.join(this.config.libDir, phaserLib);
-    const phaserDest = path.join(libDest, phaserLib);
-    if (fs.existsSync(phaserSrc)) {
-      fs.copyFileSync(phaserSrc, phaserDest);
-      this.log(`${phaserLib} copied to lib/`, 'success');
-    }
-    
-    // Copy eruda.js to lib folder
-    const erudaSrc = path.join(this.config.libDir, 'eruda.js');
-    const erudaDest = path.join(libDest, 'eruda.js');
-    if (fs.existsSync(erudaSrc)) {
-      fs.copyFileSync(erudaSrc, erudaDest);
-      this.log('eruda.js copied to lib/', 'success');
-    }
-    
-    // Copy jszip.js
-    const jszipSrc = path.join(this.config.libDir, 'jszip.js');
-    const jszipDest = path.join(libDest, 'jszip.js');
-    if (fs.existsSync(jszipSrc)) {
-      fs.copyFileSync(jszipSrc, jszipDest);
-      this.log('jszip.js copied to lib/', 'success');
+    const includeLocalWebLibs = platform !== 'web';
+    if (includeLocalWebLibs) {
+      // Copy Phaser to lib folder
+      const phaserLib = this.config.flags.debug ? 'phaser.js' : 'phaser.min.js';
+      const phaserSrc = path.join(this.config.libDir, phaserLib);
+      const phaserDest = path.join(libDest, phaserLib);
+      if (fs.existsSync(phaserSrc)) {
+        fs.copyFileSync(phaserSrc, phaserDest);
+        this.log(`${phaserLib} copied to lib/`, 'success');
+      }
+      
+      // Copy eruda.js to lib folder
+      const erudaSrc = path.join(this.config.libDir, 'eruda.js');
+      const erudaDest = path.join(libDest, 'eruda.js');
+      if (fs.existsSync(erudaSrc)) {
+        fs.copyFileSync(erudaSrc, erudaDest);
+        this.log('eruda.js copied to lib/', 'success');
+      }
+      
+      // Copy jszip.js
+      const jszipSrc = path.join(this.config.libDir, 'jszip.js');
+      const jszipDest = path.join(libDest, 'jszip.js');
+      if (fs.existsSync(jszipSrc)) {
+        fs.copyFileSync(jszipSrc, jszipDest);
+        this.log('jszip.js copied to lib/', 'success');
+      }
+    } else {
+      for (const lib of ['phaser.js', 'phaser.min.js', 'jszip.js', 'eruda.js']) {
+        const p = path.join(libDest, lib);
+        if (fs.existsSync(p)) fs.rmSync(p);
+      }
+      this.log('Skipping local phaser/jszip/eruda for web dist (CDN used)', 'info');
     }
     
     // Copy FFmpeg.wasm lite (AVI bgvideo decoding) to lib/ffmpeg
@@ -507,6 +516,41 @@ class BuildSystem {
       this.copyDir(ffmpegSrc, ffmpegDest);
       this.log('ffmpeg copied to lib/ffmpeg', 'success');
     }
+  }
+
+  copyLocalWebRuntimeLibs(destLibDir) {
+    this.ensureDir(destLibDir);
+    const libs = [this.config.flags.debug ? 'phaser.js' : 'phaser.min.js', 'jszip.js', 'eruda.js'];
+    for (const lib of libs) {
+      const src = path.join(this.config.libDir, lib);
+      if (fs.existsSync(src)) fs.copyFileSync(src, path.join(destLibDir, lib));
+    }
+  }
+
+  writeIndexHTML(destHtmlPath, platform) {
+    const htmlSrc = path.join(this.config.srcDir, 'index.html');
+    let htmlContent = fs.existsSync(htmlSrc)
+      ? fs.readFileSync(htmlSrc, 'utf8')
+      : this.getMinimalIndexHtml();
+
+    htmlContent = htmlContent.replace(/<script src="[^"]*"><\/script>\s*/g, '');
+    const libScriptTags = this.getLibScriptTags(platform);
+    const gameScriptTag = '  <script src="./js/game.js"></script>\n';
+    htmlContent = htmlContent.replace(/(<head>[\s\S]*?)(<\/head>)/, `$1\n${libScriptTags}$2`);
+    if (htmlContent.includes('</body>')) {
+      htmlContent = htmlContent.replace('</body>', `${gameScriptTag}</body>`);
+    } else {
+      htmlContent += `\n${gameScriptTag}`;
+    }
+    if (this.config.flags.debug) {
+      htmlContent = htmlContent.replace('</body>', this.getDebugScript() + '\n</body>');
+    }
+    fs.writeFileSync(destHtmlPath, htmlContent);
+  }
+
+  ensureLocalRuntimeForPackage(wwwDir, platform = 'nwjs') {
+    this.copyLocalWebRuntimeLibs(path.join(wwwDir, 'lib'));
+    this.writeIndexHTML(path.join(wwwDir, 'index.html'), platform);
   }
 
   copyStaticFiles() {
@@ -565,52 +609,24 @@ class BuildSystem {
     }
   }
   
+  getLibScriptTags(platform) {
+    if (platform === 'web') {
+      return '' +
+        '  <script src="https://cdn.jsdelivr.net/npm/phaser-ce@2.20.2/build/phaser.min.js"></script>\n' +
+        '  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>\n' +
+        '  <script src="https://cdn.jsdelivr.net/npm/eruda@3.4.1/eruda.js"></script>\n';
+    }
+    const phaserLib = this.config.flags.debug ? 'phaser.js' : 'phaser.min.js';
+    return '' +
+      `  <script src="./lib/${phaserLib}"></script>\n` +
+      '  <script src="./lib/jszip.js"></script>\n' +
+      '  <script src="./lib/eruda.js"></script>\n';
+  }
+
   processIndexHTML(platform) {
     this.log(`Processing index.html for ${this.getPlatformDisplayName(platform)}...`, 'info');
-    
-    const htmlSrc = path.join(this.config.srcDir, 'index.html');
-    const htmlDest = path.join(this.config.distDir, 'index.html');
-    
-    if (fs.existsSync(htmlSrc)) {
-      let htmlContent = fs.readFileSync(htmlSrc, 'utf8');
-      
-      // Remove ALL existing script tags and replace with single game.js
-      htmlContent = htmlContent.replace(/<script src="[^"]*"><\/script>\s*/g, '');
-      
-      // Build script tags: libraries in head, game.js at end of body
-      let libScriptTags = '';
-      libScriptTags += `  <script src="./lib/${this.config.flags.debug ? 'phaser.js' : 'phaser.min.js'}"></script>\n`;
-      libScriptTags += '  <script src="./lib/jszip.js"></script>\n';
-      libScriptTags += '  <script src="./lib/eruda.js"></script>\n';
-      const gameScriptTag = '  <script src="./js/game.js"></script>\n';
-      
-      htmlContent = htmlContent.replace(
-        /(<head>[\s\S]*?)(<\/head>)/,
-        `$1\n${libScriptTags}$2`
-      );
-      
-      if (htmlContent.includes('</body>')) {
-        htmlContent = htmlContent.replace('</body>', `${gameScriptTag}</body>`);
-      } else {
-        htmlContent += `\n${gameScriptTag}`;
-      }
-      
-      // Add debug initialization script if needed
-      if (this.config.flags.debug) {
-        const debugScript = this.getDebugScript();
-        
-        // Insert before closing body tag
-        htmlContent = htmlContent.replace('</body>', debugScript + '\n</body>');
-      }
-      
-      fs.writeFileSync(htmlDest, htmlContent);
-      this.log('index.html processed', 'success');
-    } else {
-      // Create minimal index.html if source doesn't exist
-      const minimalHTML = getMinimalIndexHtml();
-      fs.writeFileSync(htmlDest, minimalHTML);
-      this.log('Created minimal index.html', 'success');
-    }
+    this.writeIndexHTML(path.join(this.config.distDir, 'index.html'), platform);
+    this.log('index.html processed', 'success');
   }
   
   getDebugScript(forceDebug) {
@@ -918,6 +934,7 @@ class BuildSystem {
     
     // Copy only web files to temp directory (no cordova, no platform builds)
     this.copyDir(this.config.distDir, tempWebDir, ['www.zip', 'padmaniacs-*.zip', '*.apk', '*.apk.idsig', 'temp', 'cordova']);
+    this.ensureLocalRuntimeForPackage(tempWebDir, 'nwjs');
     
     // Create www.zip from temp web build
     const webZipPath = '../../www.zip';
@@ -976,6 +993,7 @@ class BuildSystem {
     fs.writeFileSync(path.join(jsDest, 'game.js'), nwjsGameJS);
 
     this.copyDir(this.config.distDir, path.join(tempNwDir, 'www'), ['www.zip', 'padmaniacs-*.zip', '*.apk', '*.apk.idsig', 'temp', 'cordova', 'js']);
+    this.ensureLocalRuntimeForPackage(path.join(tempNwDir, 'www'), 'nwjs');
 
     if (this.config.flags.noPack) {
       const explodedDir = path.join(this.config.distDir, 'nw', target.id);
@@ -1027,6 +1045,7 @@ class BuildSystem {
     fs.writeFileSync(path.join(jsDest, 'game.js'), gameJS);
 
     this.copyDir(this.config.distDir, path.join(tempDir, 'www'), ['www.zip', 'padmaniacs-*.zip', '*.apk', '*.apk.idsig', 'temp', 'cordova', 'js', 'nw', 'extra']);
+    this.ensureLocalRuntimeForPackage(path.join(tempDir, 'www'), platform);
 
     if (this.config.flags.noPack) {
       const explodedDir = path.join(this.config.distDir, 'extra', target.id);
@@ -1069,6 +1088,7 @@ class BuildSystem {
       
       // Copy other web files to Android www folder
       this.copyDir(this.config.distDir, wwwDest, ['www.zip', 'padmaniacs-*.zip', '*.apk', '*.apk.idsig', 'temp', 'js']);
+      this.ensureLocalRuntimeForPackage(wwwDest, 'cordova');
       
       // Copy cordova files specifically for Android
       const cordovaStatic = path.join(this.config.srcDir, 'static/cordova');
@@ -1212,7 +1232,7 @@ class BuildSystem {
     // Copy other files to base dist
     this.copyAssets();
     this.copyCSS();
-    this.copyLibFiles();
+    this.copyLibFiles(platform);
     this.copyStaticFiles();
     this.processIndexHTML(platform);
   }
