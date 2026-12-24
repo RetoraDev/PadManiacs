@@ -220,14 +220,9 @@ class Keybindings {
   /**
    * Opens the keyboard remapping window for one player.
    * @param {number} [playerNum] - Player number, 1 or 2.
-   * @param {number} [selectedIndex] - Initial carousel index (forced to 0).
-   * @param {number} [returnIndex] - Carousel index to restore when returning.
    */
-  showKeyboardCustomization(playerNum = 1, selectedIndex = 0, returnIndex = null) {
+  showKeyboardCustomization(playerNum = 1) {
     this.cleanupWaitOverlay();
-    
-    // Force selectedIndex = 0, the Window class doesn't support setting selectedIndex at all
-    selectedIndex = 0;
     
     const keysWindow = this.windowManager.createWindow(3, 1, 24, 14, "1");
     keysWindow.fontTint = 0x76fcde;
@@ -254,11 +249,11 @@ class Keybindings {
           true, false,
           (keyCode) => {
             this.mapKeyboardKey(playerNum, control.mappingKey, control.index, keyCode);
-            this.showKeyboardCustomization(playerNum, keysWindow.selectedIndex, returnIndex);
+            this.showKeyboardCustomization(playerNum);
           },
           () => {
             this.unmapKeyboardKey(playerNum, control.mappingKey, control.index);
-            this.showKeyboardCustomization(playerNum, keysWindow.selectedIndex, returnIndex);
+            this.showKeyboardCustomization(playerNum);
           }
         );
       });
@@ -274,14 +269,9 @@ class Keybindings {
   /**
    * Opens the gamepad remapping window for one player.
    * @param {number} [playerNum] - Player number, 1 or 2.
-   * @param {number} [selectedIndex] - Initial carousel index (forced to 0).
-   * @param {number} [returnIndex] - Carousel index to restore when returning.
    */
-  showGamepadCustomization(playerNum = 1, selectedIndex = 0, returnIndex = null) {
+  showGamepadCustomization(playerNum = 1) {
     this.cleanupWaitOverlay();
-    
-    // Force selectedIndex = 0, the Window class doesn't support setting selectedIndex at all
-    selectedIndex = 0;
     
     const gamepadWindow = this.windowManager.createWindow(3, 1, 24, 14, "1");
     gamepadWindow.fontTint = 0x76fcde;
@@ -308,11 +298,11 @@ class Keybindings {
           false, true,
           (buttonCode) => {
             this.mapGamepadKey(playerNum, control.mappingKey, buttonCode);
-            this.showGamepadCustomization(playerNum, gamepadWindow.selectedIndex, returnIndex);
+            this.showGamepadCustomization(playerNum);
           },
           () => {
             this.unmapGamepadKey(playerNum, control.mappingKey);
-            this.showGamepadCustomization(playerNum, gamepadWindow.selectedIndex, returnIndex);
+            this.showGamepadCustomization(playerNum);
           }
         );
       });
@@ -460,29 +450,22 @@ class Keybindings {
       if (keyCode === Phaser.KeyCode.ESC && escIsHeld) {
         escIsHeld = false;
         resetProgress();
-        
-        const elapsed = Date.now() - escHoldStartTime;
-        const progress = Math.min(elapsed / holdDuration, 1);
-        
-        if (progress <= 0.7) {
-          setKey(keyCode)
-        }
       }
     };
     
     const gamepadListener = (buttonCode) => {
       if (!listenGamepad || !this.waitOverlayActive) return;
       
-      cleanup();
-      // Check for conflicts
+      // Check for conflicts BEFORE cleanup and submit
       const conflict = this.findGamepadKeyConflict(
         this._pendingPlayerKey || 'player1',
         this._pendingMappingKey || 'up',
         buttonCode
       );
       if (conflict) {
-        setTimeout(() => this.showNotification(__(`Swapped with ${conflict.label}||Intercambiado con ${conflict.label}`)));
+        this.showNotification(__(`Swapped with ${conflict.label}||Intercambiado con ${conflict.label}`));
       }
+      cleanup();
       onSubmit?.(buttonCode);
     };
     
@@ -622,7 +605,7 @@ class Keybindings {
    * @param {string} [playerKey] - Player key being assigned ('player1'/'player2').
    * @param {string} [mappingKey] - Control identifier being assigned.
    * @param {number} [index] - Alternate binding index being assigned.
-   * @param {number} [keyCode] - Key code to search for.
+   * @param {number} keyCode - Key code to search for.
    * @returns {Object|null} Conflict details, or null when no conflict exists.
    */
   findKeyboardKeyConflict(playerKey, mappingKey, index, keyCode) {
@@ -665,7 +648,7 @@ class Keybindings {
    * Searches pending gamepad mappings for a conflicting button code.
    * @param {string} [playerKey] - Player key being assigned.
    * @param {string} [mappingKey] - Control identifier being assigned.
-   * @param {number} [buttonCode] - Button code to search for.
+   * @param {number} buttonCode - Button code to search for.
    * @returns {Object|null} Conflict details, or null when no conflict exists.
    */
   findGamepadKeyConflict(playerKey, mappingKey, buttonCode) {
@@ -799,8 +782,8 @@ class Keybindings {
    * @param {string} message - Localized dialog message.
    * @param {Function} [onConfirm] - Called when the confirm button is chosen.
    * @param {Function} [onCancel] - Called when the cancel button is chosen.
-   * @param {string} [confirmText] - Confirm button label.
-   * @param {string} [cancelText] - Cancel button label.
+   * @param {string} confirmText - Confirm button label.
+   * @param {string} cancelText - Cancel button label.
    * @returns {DialogWindow} The created dialog instance.
    */
   confirmDialog(message, onConfirm, onCancel, confirmText = "Yes", cancelText = "No") {

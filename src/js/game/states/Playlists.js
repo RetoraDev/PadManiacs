@@ -203,6 +203,7 @@ class Playlists {
       this.carousel.addItem(`${i + 1}. ${title}`, () => {
         if (isMissing) {
           notifications.show(__("Song not found! Load external songs first.||¡Canción no encontrada! Carga canciones externas primero."));
+          this.openPlaylistWithRefs(key);
           return;
         }
         this.startSongSelect(key, songRefs, i);

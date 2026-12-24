@@ -4,9 +4,9 @@
  * Licensed under the GNU GPL v3+ with attribution (see LICENSE file for full terms)
  * 
  * Source: https://github.com/RetoraDev/PadManiacs
- * Version: v1.3.0
- * Build: 12/22/2026, 8:09:22 AM
- * Platform: Web
+ * Version: v1.3.0 dev
+ * Build: 12/23/2026, 9:32:34 PM
+ * Platform: Development
  * Debug: false
  * Minified: false
  */
@@ -129,7 +129,7 @@ const __ = window.__;
 const COPYRIGHT = "(C) RETORA 2026";
 
 /** @type {string} Current game version */
-const VERSION = "v1.3.0";
+const VERSION = "v1.3.0 dev";
 
 /** @type {boolean} Global debug flag, can be enabled for development */
 window.DEBUG = false;
@@ -878,7 +878,7 @@ const ENVIRONMENT = {
 
 // Build-time environment setting
 /** @type {string} Current runtime environment */
-const CURRENT_ENVIRONMENT = ENVIRONMENT.WEB;
+const CURRENT_ENVIRONMENT = ENVIRONMENT.UNKNOWN;
 
 /** @type {string} External directory path for Cordova */
 const CORDOVA_EXTERNAL_DIRECTORY = "PadManiacs/";
@@ -12969,7 +12969,8 @@ class NumberInput extends TextInput {
     const initialValue = typeof config.text === 'number' ? config.text : parseFloat(config.text) || 0;
     const baseStep = (typeof config.step === 'number' && config.step > 0) ? config.step : Math.pow(10, -config.decimals);
     const clampedValue = Math.min(config.max, Math.max(config.min, initialValue));
-    const displayText = config.decimals > 0 ? clampedValue.toFixed(config.decimals) : Math.round(clampedValue).toString();
+    let displayText = config.decimals > 0 ? clampedValue.toFixed(config.decimals).replace(/0+$/, '').replace(/\.$/, '') : Math.round(clampedValue).toString();
+    if (displayText === '-0' || displayText === '') displayText = '0';
 
     super({
       text: displayText,
@@ -13000,7 +13001,7 @@ class NumberInput extends TextInput {
     this.step = baseStep;
     this.stepPrecision = this._countDecimals(baseStep, config.decimals);
 
-    this.currentIndex = this.getLastDigitIndex();
+    this.currentIndex = this.text.length;
     this.updateCursor();
   }
 
@@ -13017,8 +13018,19 @@ class NumberInput extends TextInput {
   }
 
   formatValue(value) {
-    if (this.decimals > 0) return value.toFixed(this.decimals);
+    if (this.decimals > 0) {
+      let text = value.toFixed(this.decimals).replace(/0+$/, '').replace(/\.$/, '');
+      if (text === '-0' || text === '') text = '0';
+      return text;
+    }
     return Math.round(value).toString();
+  }
+
+  formatWithDecimals(value, decimals) {
+    const d = Math.max(0, Math.min(12, decimals));
+    let text = value.toFixed(d);
+    if (/^-0(\.0+)?$/.test(text)) text = text.slice(1);
+    return text;
   }
 
   snapToStep(value) {
@@ -13056,17 +13068,8 @@ class NumberInput extends TextInput {
     return 0;
   }
 
-  clampCursorToDigit() {
-    if (this.text.length === 0) { this.currentIndex = 0; return; }
-    if (this.currentIndex >= 0 && this.currentIndex < this.text.length && /[0-9]/.test(this.text[this.currentIndex])) return;
-    let left = Math.min(this.currentIndex, this.text.length - 1);
-    let right = Math.max(this.currentIndex, 0);
-    while (left >= 0 || right < this.text.length) {
-      if (left >= 0 && /[0-9]/.test(this.text[left])) { this.currentIndex = left; return; }
-      if (right < this.text.length && /[0-9]/.test(this.text[right])) { this.currentIndex = right; return; }
-      left--; right++;
-    }
-    this.currentIndex = this.getLastDigitIndex();
+  clampCursor() {
+    this.currentIndex = Math.max(0, Math.min(this.currentIndex, this.text.length));
   }
 
   getExponentAt(index, text) {
@@ -13132,42 +13135,207 @@ class NumberInput extends TextInput {
    * @param {string} dir - 'left' or 'right'
    */
   moveCursor(dir) {
-    if (dir === 'left' || dir === 'right') {
-      this.clampCursorToDigit();
-      const delta = dir === 'left' ? -1 : 1;
-      let i = this.currentIndex + delta;
-      while (i >= 0 && i < this.text.length) {
-        if (/[0-9]/.test(this.text[i])) {
-          this.currentIndex = i;
-          this.updateCursor();
-          return;
-        }
-        i += delta;
-      }
-      this.updateCursor();
-      return;
+    if (dir === 'left') {
+      this.currentIndex = Math.max(0, this.currentIndex - 1);
+    } else if (dir === 'right') {
+      this.currentIndex = Math.min(this.text.length, this.currentIndex + 1);
+    } else {
+      super.moveCursor(dir);
     }
-    super.moveCursor(dir);
-    this.clampCursorToDigit();
+    this.clampCursor();
     this.updateCursor();
   }
 
-  adjustAtCursor(direction) {
-    this.clampCursorToDigit();
+  insertCharacter(input) {
+    if (input === '.') {
+      const moved = this.moveDecimalPoint();
+      this.afterEdit();
+      if (moved && this.text.includes('.')) {
+        this.currentIndex = this.text.indexOf('.') + 1;
+        this.clampCursor();
+        this.updateCursor();
+      }
+      return;
+    }
+    if (/[0-9]/.test(input)) {
+      if (!this.validateCharInput(input)) return;
+      this.insertDigit(input);
+      return;
+    }
+    super.insertCharacter(input);
+    this.afterEdit();
+  }
+
+  isAbsoluteZero() {
+    return this.text.length > 0 && parseFloat(this.text) === 0 && !/[1-9]/.test(this.text);
+  }
+
+  insertDigit(digit) {
+    this.clampCursor();
+    if (digit !== '0' && this.isAbsoluteZero()) {
+      let zeroIndex = -1;
+      if (this.currentIndex < this.text.length && this.text[this.currentIndex] === '0') {
+        zeroIndex = this.currentIndex;
+      } else if (this.currentIndex >= this.text.length) {
+        zeroIndex = this.text.lastIndexOf('0');
+      }
+      if (zeroIndex !== -1) {
+        this.text = this.text.slice(0, zeroIndex) + digit + this.text.slice(zeroIndex + 1);
+        this.currentIndex = zeroIndex + 1;
+        this.afterEdit();
+        return;
+      }
+    }
     const idx = this.currentIndex;
-    if (idx < 0 || idx >= this.text.length || !/[0-9]/.test(this.text[idx])) return;
-    const exp = this.getExponentAt(idx, this.text);
+    this.text = this.text.slice(0, idx) + digit + this.text.slice(idx);
+    this.currentIndex = idx + 1;
+    this.afterEdit();
+  }
+
+  moveDecimalPoint() {
+    if (this.decimals <= 0) return false;
+    const cursor = Math.max(0, Math.min(this.currentIndex, this.text.length));
+    const cleaned = this.text.replace('.', '');
+    if (cleaned.length === 0) return false;
+    const insertAt = Math.min(cursor, cleaned.length);
+    if (insertAt === 0) {
+      if (cleaned[0] === '-') {
+        this.text = '-0.' + cleaned.slice(1);
+        this.currentIndex = 2;
+      } else {
+        this.text = '0.' + cleaned;
+        this.currentIndex = 1;
+      }
+    } else if (insertAt === 1 && cleaned[0] === '-') {
+      this.text = '-0.' + cleaned.slice(1);
+      this.currentIndex = 2;
+    } else {
+      this.text = cleaned.slice(0, insertAt) + '.' + cleaned.slice(insertAt);
+      this.currentIndex = insertAt;
+    }
+    return true;
+  }
+
+  erase() {
+    if (this.text.length === 0) return;
+    if (this.currentIndex >= this.text.length) {
+      this.text = this.text.slice(0, -1);
+      this.currentIndex = this.text.length;
+    } else {
+      this.text = this.text.slice(0, this.currentIndex) + this.text.slice(this.currentIndex + 1);
+      this.currentIndex = Math.max(0, this.currentIndex - 1);
+    }
+    if (this.text === '') {
+      this.setValue(this.min, null);
+      return;
+    }
+    this.afterEdit();
+  }
+
+  trimLeadingZeros() {
+    const signLen = this.text[0] === '-' ? 1 : 0;
+    const dot = this.text.indexOf('.');
+    const intEnd = dot === -1 ? this.text.length : dot;
+    let start = signLen;
+    while (start < intEnd && this.text[start] === '0') start++;
+    let removeCount = 0;
+    if (start === intEnd) {
+      const intLen = intEnd - signLen;
+      if (intLen > 1) {
+        removeCount = intLen - 1;
+      } else if (intLen === 0 && dot !== -1 && dot === signLen) {
+        this.text = this.text.slice(0, signLen) + '0' + this.text.slice(signLen);
+        if (this.currentIndex >= signLen) this.currentIndex++;
+        return;
+      }
+    } else {
+      removeCount = start - signLen;
+    }
+    if (removeCount > 0) {
+      this.text = this.text.slice(0, signLen) + this.text.slice(signLen + removeCount);
+      if (this.currentIndex > signLen) {
+        this.currentIndex = Math.max(signLen, this.currentIndex - removeCount);
+      }
+    }
+  }
+
+  trimExcessDecimals() {
+    if (this.decimals <= 0) {
+      const dot = this.text.indexOf('.');
+      if (dot !== -1) {
+        this.text = this.text.slice(0, dot);
+        if (this.currentIndex > dot) this.currentIndex = dot;
+      }
+      return;
+    }
+    const dot = this.text.indexOf('.');
+    if (dot === -1) return;
+    const maxLen = dot + 1 + this.decimals;
+    if (this.text.length > maxLen) {
+      this.text = this.text.slice(0, maxLen);
+      if (this.currentIndex > maxLen) this.currentIndex = maxLen;
+    }
+  }
+
+  afterEdit() {
+    this.trimLeadingZeros();
+    this.trimExcessDecimals();
+    this.clampCursor();
+    const value = parseFloat(this.text);
+    if (isFinite(value) && (value < this.min || value > this.max)) {
+      this.text = this.formatValue(Math.min(this.max, Math.max(this.min, value)));
+      this.clampCursor();
+    }
+    this.updateCursor();
+  }
+
+  scaleValue(factor) {
+    const anchor = this.currentIndex < this.text.length && /[0-9]/.test(this.text[this.currentIndex]) ? this.currentIndex : null;
+    this.setValue(this.getNumericValue() * factor, anchor);
+  }
+
+  findAdjustDigitIndex() {
+    const t = this.text;
+    for (let i = this.currentIndex; i < t.length; i++) {
+      if (/[0-9]/.test(t[i])) return i;
+    }
+    for (let i = Math.min(this.currentIndex, t.length - 1); i >= 0; i--) {
+      if (/[0-9]/.test(t[i])) return i;
+    }
+    return -1;
+  }
+
+  adjustAtCursor(direction) {
+    this.clampCursor();
+    const idx = this.findAdjustDigitIndex();
+    if (idx < 0) return;
+    const text = this.text;
+    const exp = this.getExponentAt(idx, text);
     if (exp == null) return;
-    let delta = Math.pow(10, exp);
-    if (!isFinite(delta) || delta <= 0) delta = this.step;
-    if (delta < this.step) delta = this.step;
-    delta = this.snapToStep(delta);
-    if (delta <= 0) delta = this.step;
-    const val = this.getNumericValue();
-    let next = val + direction * delta;
-    next = this.snapToStep(next);
-    next = Math.min(this.max, Math.max(this.min, next));
-    this.setValue(next, idx);
+    const dot = text.indexOf('.');
+    const decimalsCount = dot === -1 ? 0 : text.length - dot - 1;
+    const value = parseFloat(text);
+    if (!isFinite(value)) return;
+    const step = Math.pow(10, exp);
+    let next = value + direction * step;
+    let clamped = false;
+    if (next < this.min) { next = this.min; clamped = true; }
+    if (next > this.max) { next = this.max; clamped = true; }
+    if (Object.is(next, -0)) next = 0;
+    const wasOnDot = this.currentIndex < text.length && text[this.currentIndex] === '.';
+    let result = this.formatWithDecimals(next, clamped ? Math.max(decimalsCount, this._countDecimals(next, 0)) : decimalsCount);
+    if (dot !== -1 && decimalsCount === 0 && !clamped) result += '.';
+    if (Math.abs(parseFloat(result) - next) > 1e-9) result = this.formatValue(next);
+    this.text = result;
+    if (wasOnDot && this.text.includes('.')) {
+      this.currentIndex = this.text.indexOf('.');
+    } else {
+      let ni = this.getIndexForExponent(exp, this.text);
+      if (ni == null) ni = this.getNearestIndexForExponent(exp, this.text);
+      this.currentIndex = ni != null ? ni : this.getLastDigitIndex();
+    }
+    this.clampCursor();
+    this.updateCursor();
   }
 
   /**
@@ -13195,7 +13363,12 @@ class NumberInput extends TextInput {
           return;
         case 'erase':
           this.erase();
-          this.clampAndUpdateDisplay(true);
+          return;
+        case 'double':
+          this.scaleValue(2);
+          return;
+        case 'half':
+          this.scaleValue(0.5);
           return;
         case 'clear':
           this.clear();
@@ -13205,7 +13378,6 @@ class NumberInput extends TextInput {
     }
 
     this.insertCharacter(input);
-    this.clampAndUpdateDisplay(true);
   }
 
   /**
@@ -13238,40 +13410,11 @@ class NumberInput extends TextInput {
       if (ni == null) ni = this.getNearestIndexForExponent(exp, this.text);
       this.currentIndex = ni != null ? ni : this.getLastDigitIndex();
     } else if (anchorIndex == null) {
-      this.currentIndex = this.getLastDigitIndex();
+      this.currentIndex = this.text.length;
     } else {
       this.currentIndex = Math.min(oldIndex, this.text.length - 1);
     }
-    this.clampCursorToDigit();
-    this.updateCursor();
-  }
-
-  /**
-   * Reclamps the current text's value and refreshes its formatted display.
-   */
-  clampAndUpdateDisplay(preserveCursor = false) {
-    const exp = preserveCursor ? this.getExponentAt(this.currentIndex, this.text) : null;
-    const oldIndex = this.currentIndex;
-    let value = this.getNumericValue();
-    value = this.snapToStep(Math.min(this.max, Math.max(this.min, value)));
-    const newDisplay = this.formatValue(value);
-    if (this.text !== newDisplay) {
-      this.text = newDisplay;
-      if (exp != null) {
-        let ni = this.getIndexForExponent(exp, this.text);
-        if (ni == null) ni = this.getNearestIndexForExponent(exp, this.text);
-        this.currentIndex = ni != null ? ni : this.getLastDigitIndex();
-      } else if (preserveCursor) {
-        this.currentIndex = Math.min(oldIndex, this.text.length - 1);
-      } else {
-        this.currentIndex = this.getLastDigitIndex();
-      }
-    } else if (preserveCursor) {
-      this.currentIndex = oldIndex;
-    } else {
-      this.currentIndex = this.getLastDigitIndex();
-    }
-    this.clampCursorToDigit();
+    this.clampCursor();
     this.updateCursor();
   }
 
@@ -22329,25 +22472,28 @@ class NumericTypeOnScreenKeyboard extends OnScreenKeyboard {
     
     /** @type {Object[]} Numeric keypad definitions laid out on the numeric texture */
     this.keys = [
-      { top: 4, left: 4, width: 7, height: 7, code: "7" }, 
-      { top: 4, left: 14, width: 7, height: 7, code: "8" }, 
-      { top: 4, left: 24, width: 7, height: 7, code: "9" }, 
-      { top: 4, left: 34, width: 7, height: 7, code: "Backspace", action: "erase", shortcut: "b" }, 
-      { top: 14, left: 4, width: 7, height: 7, code: "4" }, 
-      { top: 14, left: 14, width: 7, height: 7, code: "5" }, 
-      { top: 14, left: 24, width: 7, height: 7, code: "6" }, 
-      { top: 14, left: 34, width: 7, height: 7, code: "+", action: "add", shortcut: "up" }, 
-      { top: 24, left: 4, width: 7, height: 7, code: "1" }, 
-      { top: 24, left: 14, width: 7, height: 7, code: "2" }, 
-      { top: 24, left: 24, width: 7, height: 7, code: "3" }, 
-      { top: 24, left: 34, width: 7, height: 7, code: "-", action: "subtract", shortcut: "down" }, 
-      { top: 34, left: 4, width: 7, height: 7, code: "c", action: "clear", shortcut: "select" }, 
-      { top: 34, left: 14, width: 7, height: 7, code: "0" }, 
-      { top: 34, left: 24, width: 7, height: 7, code: "." }, 
-      { top: 34, left: 34, width: 7, height: 7, code: "Enter", action: 'enter', shortcut: "start"  }, 
-      // Hidden keys
-      { top: 0, left: 0, width: 0, height: 0, code: "ArrowLeft", action: 'left', shortcut: "left"  }, 
-      { top: 0, left: 0, width: 0, height: 0, code: "ArrowRight", action: 'right', shortcut: "right"  }
+      // TODO: This is a new first row and "double" and "half" keys need funcionality
+      { top: 4, left: 4, width: 7, height: 7, code: "ArrowLeft", action: 'left' }, 
+      { top: 4, left: 14, width: 7, height: 7, code: "ArrowRight", action: 'right' }, 
+      { top: 4, left: 24, width: 7, height: 7, code: "d", action: "double" },  // new key: duplicates value
+      { top: 4, left: 34, width: 7, height: 7, code: "h", action: "half" }, // new key: divides the value by two
+      // --- end of the new row -- remove comments around this row when done making its funcionality
+      { top: 14, left: 4, width: 7, height: 7, code: "7" }, 
+      { top: 14, left: 14, width: 7, height: 7, code: "8" }, 
+      { top: 14, left: 24, width: 7, height: 7, code: "9" }, 
+      { top: 14, left: 34, width: 7, height: 7, code: "Backspace", action: "erase", shortcut: "b" }, 
+      { top: 24, left: 4, width: 7, height: 7, code: "4" }, 
+      { top: 24, left: 14, width: 7, height: 7, code: "5" }, 
+      { top: 24, left: 24, width: 7, height: 7, code: "6" }, 
+      { top: 24, left: 34, width: 7, height: 7, code: "+", action: "add", shortcut: "up" }, 
+      { top: 34, left: 4, width: 7, height: 7, code: "1" }, 
+      { top: 34, left: 14, width: 7, height: 7, code: "2" }, 
+      { top: 34, left: 24, width: 7, height: 7, code: "3" }, 
+      { top: 34, left: 34, width: 7, height: 7, code: "-", action: "subtract", shortcut: "down" }, 
+      { top: 44, left: 4, width: 7, height: 7, code: "c", action: "clear", shortcut: "select" }, 
+      { top: 44, left: 14, width: 7, height: 7, code: "0" }, 
+      { top: 44, left: 24, width: 7, height: 7, code: "." }, 
+      { top: 44, left: 34, width: 7, height: 7, code: "Enter", action: 'enter', shortcut: "start"  }, 
     ];
   }
 }
@@ -23517,6 +23663,11 @@ class SMFile {
    * @returns {Promise<Object>} Parsed song data object
    */
   static async parse(smContent, source = {}) {
+    /**
+     * Original implentation by @SArpnt
+     * GitHub: https://github.com/SArpnt/stepmania-js
+     */
+     
     const src = {
       baseUrl: source.baseUrl || '',
       files: source.files || null,
@@ -29484,14 +29635,9 @@ class Keybindings {
   /**
    * Opens the keyboard remapping window for one player.
    * @param {number} [playerNum] - Player number, 1 or 2.
-   * @param {number} [selectedIndex] - Initial carousel index (forced to 0).
-   * @param {number} [returnIndex] - Carousel index to restore when returning.
    */
-  showKeyboardCustomization(playerNum = 1, selectedIndex = 0, returnIndex = null) {
+  showKeyboardCustomization(playerNum = 1) {
     this.cleanupWaitOverlay();
-    
-    // Force selectedIndex = 0, the Window class doesn't support setting selectedIndex at all
-    selectedIndex = 0;
     
     const keysWindow = this.windowManager.createWindow(3, 1, 24, 14, "1");
     keysWindow.fontTint = 0x76fcde;
@@ -29518,11 +29664,11 @@ class Keybindings {
           true, false,
           (keyCode) => {
             this.mapKeyboardKey(playerNum, control.mappingKey, control.index, keyCode);
-            this.showKeyboardCustomization(playerNum, keysWindow.selectedIndex, returnIndex);
+            this.showKeyboardCustomization(playerNum);
           },
           () => {
             this.unmapKeyboardKey(playerNum, control.mappingKey, control.index);
-            this.showKeyboardCustomization(playerNum, keysWindow.selectedIndex, returnIndex);
+            this.showKeyboardCustomization(playerNum);
           }
         );
       });
@@ -29538,14 +29684,9 @@ class Keybindings {
   /**
    * Opens the gamepad remapping window for one player.
    * @param {number} [playerNum] - Player number, 1 or 2.
-   * @param {number} [selectedIndex] - Initial carousel index (forced to 0).
-   * @param {number} [returnIndex] - Carousel index to restore when returning.
    */
-  showGamepadCustomization(playerNum = 1, selectedIndex = 0, returnIndex = null) {
+  showGamepadCustomization(playerNum = 1) {
     this.cleanupWaitOverlay();
-    
-    // Force selectedIndex = 0, the Window class doesn't support setting selectedIndex at all
-    selectedIndex = 0;
     
     const gamepadWindow = this.windowManager.createWindow(3, 1, 24, 14, "1");
     gamepadWindow.fontTint = 0x76fcde;
@@ -29572,11 +29713,11 @@ class Keybindings {
           false, true,
           (buttonCode) => {
             this.mapGamepadKey(playerNum, control.mappingKey, buttonCode);
-            this.showGamepadCustomization(playerNum, gamepadWindow.selectedIndex, returnIndex);
+            this.showGamepadCustomization(playerNum);
           },
           () => {
             this.unmapGamepadKey(playerNum, control.mappingKey);
-            this.showGamepadCustomization(playerNum, gamepadWindow.selectedIndex, returnIndex);
+            this.showGamepadCustomization(playerNum);
           }
         );
       });
@@ -29724,29 +29865,22 @@ class Keybindings {
       if (keyCode === Phaser.KeyCode.ESC && escIsHeld) {
         escIsHeld = false;
         resetProgress();
-        
-        const elapsed = Date.now() - escHoldStartTime;
-        const progress = Math.min(elapsed / holdDuration, 1);
-        
-        if (progress <= 0.7) {
-          setKey(keyCode)
-        }
       }
     };
     
     const gamepadListener = (buttonCode) => {
       if (!listenGamepad || !this.waitOverlayActive) return;
       
-      cleanup();
-      // Check for conflicts
+      // Check for conflicts BEFORE cleanup and submit
       const conflict = this.findGamepadKeyConflict(
         this._pendingPlayerKey || 'player1',
         this._pendingMappingKey || 'up',
         buttonCode
       );
       if (conflict) {
-        setTimeout(() => this.showNotification(__(`Swapped with ${conflict.label}||Intercambiado con ${conflict.label}`)));
+        this.showNotification(__(`Swapped with ${conflict.label}||Intercambiado con ${conflict.label}`));
       }
+      cleanup();
       onSubmit?.(buttonCode);
     };
     
@@ -29886,7 +30020,7 @@ class Keybindings {
    * @param {string} [playerKey] - Player key being assigned ('player1'/'player2').
    * @param {string} [mappingKey] - Control identifier being assigned.
    * @param {number} [index] - Alternate binding index being assigned.
-   * @param {number} [keyCode] - Key code to search for.
+   * @param {number} keyCode - Key code to search for.
    * @returns {Object|null} Conflict details, or null when no conflict exists.
    */
   findKeyboardKeyConflict(playerKey, mappingKey, index, keyCode) {
@@ -29929,7 +30063,7 @@ class Keybindings {
    * Searches pending gamepad mappings for a conflicting button code.
    * @param {string} [playerKey] - Player key being assigned.
    * @param {string} [mappingKey] - Control identifier being assigned.
-   * @param {number} [buttonCode] - Button code to search for.
+   * @param {number} buttonCode - Button code to search for.
    * @returns {Object|null} Conflict details, or null when no conflict exists.
    */
   findGamepadKeyConflict(playerKey, mappingKey, buttonCode) {
@@ -30063,8 +30197,8 @@ class Keybindings {
    * @param {string} message - Localized dialog message.
    * @param {Function} [onConfirm] - Called when the confirm button is chosen.
    * @param {Function} [onCancel] - Called when the cancel button is chosen.
-   * @param {string} [confirmText] - Confirm button label.
-   * @param {string} [cancelText] - Cancel button label.
+   * @param {string} confirmText - Confirm button label.
+   * @param {string} cancelText - Cancel button label.
    * @returns {DialogWindow} The created dialog instance.
    */
   confirmDialog(message, onConfirm, onCancel, confirmText = "Yes", cancelText = "No") {
@@ -38654,6 +38788,7 @@ class Playlists {
       this.carousel.addItem(`${i + 1}. ${title}`, () => {
         if (isMissing) {
           notifications.show(__("Song not found! Load external songs first.||¡Canción no encontrada! Carga canciones externas primero."));
+          this.openPlaylistWithRefs(key);
           return;
         }
         this.startSongSelect(key, songRefs, i);
@@ -41119,22 +41254,71 @@ class Editor {
   }
 
   /**
+   * Returns the current snap division limited to the finest supported grid.
+   * @returns {number} Effective snap division denominator.
+   */
+  getSnapDivision() {
+    return Math.max(1, Math.min(192, Number(this.snapDivision) || 4));
+  }
+
+  /**
    * Returns the grid division size used for snapping.
    * @returns {number} Division size in beats.
    */
   getDivisionSize() {
-    return 4 / this.snapDivision;
+    return 4 / this.getSnapDivision();
   }
 
   /**
-   * Snaps a beat value to the current grid division.
+   * Snaps a beat value to a grid division.
    * @param {number} beat - Beat value to snap.
+   * @param {number} [division] - Grid denominator; defaults to the active snap.
    * @returns {number} The snapped beat value.
    */
-  getSnappedBeat(beat) {
-    const d = this.snapDivision || 4;
-    const index = Math.round((beat * d) / 4);
+  getSnappedBeat(beat, division = this.getSnapDivision()) {
+    const d = Math.max(1, Math.min(192, Number(division) || 4));
+    const value = Number(beat);
+    if (!isFinite(value)) return 0;
+    const index = Math.round((value * d) / 4);
     return Math.max(0, parseFloat(((index * 4) / d).toFixed(10)));
+  }
+
+  /**
+   * Returns whether a beat falls outside the finest valid plane grid.
+   * @param {number} beat - Beat position to test.
+   * @returns {boolean} True when the beat is not aligned to the finest grid.
+   */
+  isOffGridBeat(beat) {
+    const value = Number(beat);
+    if (!isFinite(value)) return false;
+    return Math.abs(value - this.getSnappedBeat(value, 192)) > 1e-6;
+  }
+
+  /**
+   * Finds a nearby off-grid event without moving the editing cursor off-grid.
+   * @param {Array} events - Event array to search.
+   * @param {Function|null} [matches] - Optional additional event predicate.
+   * @param {number} [beat] - Beat anchor; defaults to the current cursor beat.
+   * @returns {Object|undefined} The nearest matching off-grid event, if any.
+   */
+  findNearbyOffGridEvent(events, matches = null, beat = this.cursorBeat) {
+    if (!Array.isArray(events)) return undefined;
+    const anchor = isFinite(beat) ? Number(beat) : 0;
+    const tolerance = this.getDivisionSize() / 2;
+    let nearest;
+    let nearestDistance = Infinity;
+
+    for (const event of events) {
+      if (!event || !isFinite(event.beat) || !this.isOffGridBeat(event.beat)) continue;
+      if (matches && !matches(event)) continue;
+      const distance = Math.abs(event.beat - anchor);
+      if (distance <= tolerance + 1e-9 && distance < nearestDistance) {
+        nearest = event;
+        nearestDistance = distance;
+      }
+    }
+
+    return nearest;
   }
 
   /**
@@ -41145,7 +41329,7 @@ class Editor {
    * @returns {number} Target snapped beat.
    */
   getSteppedBeat(beat, deltaBeat) {
-    const d = this.snapDivision || 4;
+    const d = this.getSnapDivision();
     const step = 4 / d;
     if (!d || !isFinite(step) || step <= 0 || !isFinite(deltaBeat) || deltaBeat === 0) {
       return this.getSnappedBeat(beat);
@@ -41328,12 +41512,12 @@ class Editor {
         this.updateCursorPosition();
       } else {
         // Long press - add stop
-        const beat = stopDuration > 0 ? this.holdSelectStartTime : this.holdSelectStartTime + stopDuration;
+        const stopBeat = this.getSnappedBeat(stopDuration > 0 ? this.holdSelectStartTime : this.holdSelectStartTime + stopDuration);
         
         this.song.chart.stops.push({
-          beat: beat,
+          beat: stopBeat,
           len: this.chartRenderer.beatToSec(stopDuration),
-          sec: this.chartRenderer.beatToSec(beat)
+          sec: this.chartRenderer.beatToSec(stopBeat)
         });
         this.song.chart.stops.sort((a, b) => a.beat - b.beat);
         this.rearrangeNotes();
@@ -41544,7 +41728,7 @@ class Editor {
    * @param {number} [beat] - Beat to snap; defaults to the current cursor beat.
    */
   snapCursor(beat) {
-    this.cursorBeat = this.getSnappedBeat(beat || this.cursorBeat);
+    this.cursorBeat = this.getSnappedBeat(beat !== undefined ? beat : this.cursorBeat);
   }
 
   /**
@@ -41606,10 +41790,7 @@ class Editor {
    * Toggles selection of the note at the current cursor; clears when none.
    */
   toggleNoteSelection() {
-    const diff = this.song.chart.difficulties[this.currentDifficultyIndex];
-    const notes = this.song.chart.notes[diff.type + diff.rating] || [];
-
-    const noteAtCursor = notes.find(note => note.column === this.cursorColumn && Math.abs(note.beat - this.cursorBeat) < 0.001);
+    const noteAtCursor = this.getNoteAt(this.cursorColumn, this.cursorBeat);
 
     if (noteAtCursor) {
       const index = this.selectedNotes.indexOf(noteAtCursor);
@@ -41650,6 +41831,7 @@ class Editor {
   placeNote(column, beat, replace = false, mine = false, quick = false) {
     if (this.isPlaying) return;
 
+    beat = this.getSnappedBeat(beat);
     const diff = this.song.chart.difficulties[this.currentDifficultyIndex];
     const notes = this.song.chart.notes[diff.type + diff.rating] || [];
 
@@ -41717,12 +41899,15 @@ class Editor {
   placeFreeze(column, startBeat, duration, type = "2", quick = false) {
     if (this.isPlaying) return;
 
+    const snappedStart = this.getSnappedBeat(startBeat);
+    const snappedEnd = Math.max(snappedStart, this.getSnappedBeat(startBeat + duration));
+    const snappedDuration = snappedEnd - snappedStart;
     const notes = this.getCurrentChartNotes();
 
     // Remove any existing notes in the freeze range
     for (let i = notes.length - 1; i >= 0; i--) {
       const note = notes[i];
-      if (note.column === this.cursorColumn && note.beat >= startBeat && note.beat <= startBeat + duration) {
+      if (note.column === this.cursorColumn && note.beat >= snappedStart && note.beat <= snappedEnd) {
         this.chartRenderer.killNote(note);
         notes.splice(i, 1);
       }
@@ -41730,13 +41915,13 @@ class Editor {
 
     const newNote = {
       type: type,
-      beat: startBeat,
-      sec: this.chartRenderer.beatToSec(startBeat),
+      beat: snappedStart,
+      sec: this.chartRenderer.beatToSec(snappedStart),
       column: column,
-      beatLength: duration,
-      secLength: this.chartRenderer.beatToSec(startBeat + duration) - this.chartRenderer.beatToSec(startBeat),
-      beatEnd: startBeat + duration,
-      secEnd: this.chartRenderer.beatToSec(startBeat + duration)
+      beatLength: snappedDuration,
+      secLength: this.chartRenderer.beatToSec(snappedEnd) - this.chartRenderer.beatToSec(snappedStart),
+      beatEnd: snappedEnd,
+      secEnd: this.chartRenderer.beatToSec(snappedEnd)
     };
     notes.push(newNote);
     
@@ -41932,20 +42117,21 @@ class Editor {
    */
   getNoteAt(column, beat) {
     const notes = this.getCurrentChartNotes();
-    return notes.find(n => n.column === column && Math.abs(n.beat - beat) < 0.001);
+    const exactNote = notes.find(n => n.column === column && Math.abs(n.beat - beat) < 0.001);
+    return exactNote || this.findNearbyOffGridEvent(notes, n => n.column === column, beat);
   }
   
   /**
    * Deletes the note at a given column and beat, if one exists.
    * @param {number} column - Column to inspect (0 to 3).
-   * @param {number} beat - Exact beat position to match.
+   * @param {number} beat - Beat position to match.
    */
   deleteNoteAt(column, beat) {
     const notes = this.getCurrentChartNotes();
-    const index = notes.findIndex(n => n.column === column && Math.abs(n.beat - beat) < 0.001);
-    if (index !== -1) {
-      this.chartRenderer.killNote(notes[index]);
-      notes.splice(index, 1);
+    const note = this.getNoteAt(column, beat);
+    if (note) {
+      this.chartRenderer.killNote(note);
+      notes.splice(notes.indexOf(note), 1);
       this.updateInfoText();
     }
     this.refreshMetronome();
@@ -42324,13 +42510,36 @@ class Editor {
   }
 
   /**
+   * Snaps a note, including both freeze endpoints, to the current grid.
+   * @param {Object} note - Note to snap in place.
+   */
+  snapNoteToGrid(note) {
+    if (!note) return;
+    const startBeat = this.getSnappedBeat(note.beat);
+    let endBeat = startBeat;
+
+    if (note.type === "2" || note.type === "4") {
+      const rawEnd = note.beatEnd !== undefined ? note.beatEnd : (note.beatLength !== undefined ? note.beat + note.beatLength : startBeat);
+      endBeat = Math.max(startBeat, this.getSnappedBeat(rawEnd));
+    }
+
+    note.beat = startBeat;
+    note.sec = this.chartRenderer.beatToSec(startBeat);
+
+    if (note.type === "2" || note.type === "4") {
+      note.beatEnd = endBeat;
+      note.beatLength = endBeat - startBeat;
+      note.secEnd = this.chartRenderer.beatToSec(endBeat);
+      note.secLength = note.secEnd - note.sec;
+    }
+  }
+
+  /**
    * Snaps the currently selected notes to the grid division.
    */
   alignToBeatDivision() {
     if (this.selectedNotes.length === 1) {
-      const note = this.selectedNotes[0];
-      note.beat = this.getSnappedBeat(note.beat);
-      note.sec = this.chartRenderer.beatToSec(note.beat);
+      this.snapNoteToGrid(this.selectedNotes[0]);
       this.refreshSelectedNotes();
       this.refreshMetronome();
       this.sortNotes();
@@ -42338,13 +42547,10 @@ class Editor {
   }
 
   /**
-   * Snaps all notes in the current chart to the grid division.
+   * Snaps all selected notes to the grid division.
    */
   alignAllToBeatDivision() {
-    this.selectedNotes.forEach(note => {
-      note.beat = this.getSnappedBeat(note.beat);
-      note.sec = this.chartRenderer.beatToSec(note.beat);
-    });
+    this.selectedNotes.forEach(note => this.snapNoteToGrid(note));
     this.refreshSelectedNotes();
     this.refreshMetronome();
     this.sortNotes();
@@ -44149,6 +44355,7 @@ class Editor {
    * Adds a new BPM change at the current cursor beat.
    */
   addBPMChange() {
+    const beat = this.getSnappedBeat(this.cursorBeat);
     this.numberInput({
       value: 120,
       min: 0,
@@ -44156,9 +44363,9 @@ class Editor {
       decimals: 2,
       onConfirm: (value) => {
         this.song.chart.bpmChanges.push({
-          beat: this.cursorBeat,
+          beat: beat,
           bpm: value,
-          sec: this.chartRenderer.beatToSec(this.cursorBeat)
+          sec: this.chartRenderer.beatToSec(beat)
         });
         this.song.chart.bpmChanges.sort((a, b) => a.beat - b.beat);
         this.rearrangeNotes();
@@ -44173,7 +44380,9 @@ class Editor {
    * @returns {Object|undefined} The matching BPM change.
    */
   getBPMChange() {
-    return this.song.chart.bpmChanges.find(bpm => Math.abs(bpm.beat - this.cursorBeat) < 0.001);
+    const bpmChanges = this.song.chart.bpmChanges || [];
+    const exact = bpmChanges.find(bpm => Math.abs(bpm.beat - this.cursorBeat) < 0.001);
+    return exact || this.findNearbyOffGridEvent(bpmChanges, null, this.cursorBeat);
   }
 
   /**
@@ -44216,6 +44425,7 @@ class Editor {
    * Adds a new stop duration at the current cursor beat.
    */
   addStop() {
+    const beat = this.getSnappedBeat(this.cursorBeat);
     this.numberInput({
       value: 1,
       min: 0,
@@ -44223,9 +44433,9 @@ class Editor {
       decimals: 3,
       onConfirm: (length) => {
         this.song.chart.stops.push({
-          beat: this.cursorBeat,
+          beat: beat,
           len: length,
-          sec: this.chartRenderer.beatToSec(this.cursorBeat)
+          sec: this.chartRenderer.beatToSec(beat)
         });
         this.song.chart.stops.sort((a, b) => a.beat - b.beat);
         this.rearrangeNotes();
@@ -44239,7 +44449,9 @@ class Editor {
    * @returns {Object|undefined} The matching stop entry.
    */
   getStop() {
-    return this.song.chart.stops.find(s => Math.abs(s.beat - this.cursorBeat) < 0.001);
+    const stops = this.song.chart.stops || [];
+    const exact = stops.find(s => Math.abs(s.beat - this.cursorBeat) < 0.001);
+    return exact || this.findNearbyOffGridEvent(stops, null, this.cursorBeat);
   }
 
   /**
@@ -44281,12 +44493,13 @@ class Editor {
    * Adds a background change at the cursor from a picked image or video file.
    */
   addBGChange() {
+    const beat = this.getSnappedBeat(this.cursorBeat);
     this.pickFile("image/*,video/*", async event => {
       const file = event.target.files[0];
       const fileType = file.type.includes("video") ? "video" : "image";
       const url = URL.createObjectURL(file);
       this.song.chart.backgrounds.push({
-        beat: this.cursorBeat,
+        beat: beat,
         file: file.name,
         url: url,
         opacity: 1,
@@ -44306,7 +44519,7 @@ class Editor {
    */
   addNoSongBgChange() {
     this.song.chart.backgrounds.push({
-      beat: this.cursorBeat,
+      beat: this.getSnappedBeat(this.cursorBeat),
       file: "-nosongbg-",
       url: "",
       opacity: 1,
@@ -44323,7 +44536,9 @@ class Editor {
    * @returns {Object|undefined} The matching background change.
    */
   getBGChange() {
-    return this.song.chart.backgrounds.find(bg => Math.abs(bg.beat - this.cursorBeat) < 0.001);
+    const backgrounds = this.song.chart.backgrounds || [];
+    const exact = backgrounds.find(bg => Math.abs(bg.beat - this.cursorBeat) < 0.001);
+    return exact || this.findNearbyOffGridEvent(backgrounds, null, this.cursorBeat);
   }
   
   /**
@@ -44591,6 +44806,7 @@ class Credits {
       { text: "StepMania Team", font: FONTS.default_shadow, tint: 0xffffff, spacing: 8 },
       { text: "photonstorm", font: FONTS.default_shadow, tint: 0xffffff, spacing: 8 },
       { text: "itch.io", font: FONTS.default_shadow, tint: 0xffffff, spacing: 8 },
+      { text: "SArpnt (stepmania-js)", font: FONTS.default_shadow, tint: 0xffffff, spacing: 8 },
       { text: "devilanirudh (ffmpeg-wasm-lite)", font: FONTS.default_shadow, tint: 0xffffff, spacing: 8 },
       { text: "NW.js", font: FONTS.default_shadow, tint: 0xffffff, spacing: 8 },
       { text: __("You!||¡Tú!"), font: FONTS.bold_shadow, tint: [0xffffff, 0x05ff00], spacing: 25 },
