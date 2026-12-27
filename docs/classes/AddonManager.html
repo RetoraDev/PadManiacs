@@ -46,6 +46,8 @@
     [ processAddons | () | Processes assets and behaviours for all enabled addons. ]
     [ processAddonAssets | (addon) | Registers addon assets from the manifest into the addon's asset list. ]
     [ processAddonBehaviors | (addon) | Loads behaviour script content for each state defined in the manifest. ]
+    [ loadTextFile | (url) | Loads a text file from a URL via XMLHttpRequest. ]
+    [ readFileContent | (file) | Reads a file as text using a FileReader. ]
     [ executeBehavior | (addon, stateName, context, extraParams) | Executes a behaviour script for an addon in a sandboxed context. ]
     [ executeGlobalBehaviors | () | Runs the 'Global' behaviour for all active, non-hibernating addons. ]
     [ executeStateBehaviors | (stateName, stateInstance, extraParams) | Runs behaviours for a specific game state across all active addons. ]

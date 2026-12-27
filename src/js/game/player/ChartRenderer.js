@@ -308,6 +308,10 @@ class ChartRenderer {
     }
   }
 
+  /**
+   * Computes the left X coordinate of the four-column playfield.
+   * @returns {number} Left offset in pixels
+   */
   calculateLeftOffset() {
     const totalWidth = 4 * this.COLUMN_SIZE + 3 * this.COLUMN_SEPARATION;
     if (this.displayPosition == "left") {
@@ -319,14 +323,27 @@ class ChartRenderer {
     }
   }
   
+  /**
+   * Computes the total width of the four-column playfield.
+   * @returns {number} Playfield width in pixels
+   */
   calculateFullWidth() {
     return this.COLUMN_SIZE * 4 + this.COLUMN_SEPARATION * 3;
   }
   
+  /**
+   * Computes the horizontal center of the playfield.
+   * @returns {number} Center X coordinate in pixels
+   */
   calculateCenter() {
     return this.calculateLeftOffset() + this.calculateFullWidth() / 2;
   }
 
+  /**
+   * Resolves the note color frame for the note's beat division.
+   * @param {Object} note - Note whose beat determines the color division
+   * @returns {number} Spritesheet frame index for the note color
+   */
   getNoteFrame(note) {
     const beat = note.beat;
     const colorMapping = this.colorMappings[this.noteColorOption];
@@ -345,6 +362,12 @@ class ChartRenderer {
     return colorMapping.default;
   }
 
+  /**
+   * Checks whether a beat position falls on a given division boundary.
+   * @param {number} beat - Beat position to test
+   * @param {number} division - Division count to test against
+   * @returns {boolean} True when the beat is on the division boundary
+   */
   isBeatDivision(beat, division) {
     const epsilon = 0.0001;
     const remainder = (beat * division) % 4;
@@ -404,6 +427,12 @@ class ChartRenderer {
     return currentBPM;
   }
 
+  /**
+   * Finds the last BPM change marker at or before the given time or beat.
+   * @param {number} time - Beat or second position to search
+   * @param {string} valueType - Marker field to compare ("beat" or "sec")
+   * @returns {Object|undefined} Matching BPM change marker
+   */
   getLastBpm(time, valueType) {
     return this.bpmChanges.find((e, i, a) => i + 1 == a.length || a[i + 1][valueType] >= time);
   }
@@ -466,6 +495,11 @@ class ChartRenderer {
     this.cleanupTags();
   }
 
+  /**
+   * Returns the current display beat, applying smooth scroll interpolation.
+   * @param {number} beat - Target beat position
+   * @returns {number} Beat to use for rendering
+   */
   getRenderBeat(beat) {
     if (!this.smoothScroll || !this.smoothScroll.active) return beat;
     const s = this.smoothScroll;
@@ -477,6 +511,12 @@ class ChartRenderer {
     return value;
   }
 
+  /**
+   * Resolves and evaluates a scroll easing function.
+   * @param {number} t - Normalized progress from 0 to 1
+   * @param {string|Function} ease - Easing name or custom function
+   * @returns {number} Eased progress value
+   */
   _applyScrollEasing(t, ease) {
     const Easing = (typeof Phaser !== 'undefined' && Phaser.Easing) ? Phaser.Easing : null;
     if (typeof ease === 'function') return ease(t);
@@ -492,6 +532,15 @@ class ChartRenderer {
     return Easing && Easing.Bounce ? Easing.Bounce.Out(t) : t;
   }
 
+  /**
+   * Moves the renderer to a beat, optionally with smooth scroll animation.
+   * @param {number} beat - Target beat position
+   * @param {Object} [options] - Scroll options
+   * @param {boolean} [options.smooth=false] - Animate the transition
+   * @param {string|Function} [options.ease="Bounce"] - Easing name or function
+   * @param {number} [options.duration=90] - Animation duration in milliseconds
+   * @returns {number} Target beat position
+   */
   seek(beat, options = {}) {
     const opts = options || {};
     const smooth = !!opts.smooth;
@@ -938,6 +987,11 @@ class ChartRenderer {
     });
   }
   
+  /**
+   * Draws chart marker indicators beside the playfield.
+   * @param {number} now - Current time in seconds
+   * @param {number} beat - Current beat position
+   */
   renderMarkers(now, beat) {
     if (!this.markerGraphics) return;
     this.markerGraphics.clear();
@@ -962,6 +1016,13 @@ class ChartRenderer {
     });
   }
   
+  /**
+   * Creates and registers a pooled text tag for a chart event.
+   * @param {number} beat - Beat associated with the tag
+   * @param {string} type - Tag type ("bpm", "stop", or "bg")
+   * @param {number} x - Tag X position
+   * @param {number} y - Tag Y position
+   */
   createTag(beat, type, x, y) {
     const existingChild = this.tagsGroup.getFirstDead();
 
@@ -972,6 +1033,11 @@ class ChartRenderer {
     this.tags[`${type}_${beat}`] = { beat, text: '', type, color: 0xFFFFFF, x, y, tagText };
   }
   
+  /**
+   * Removes and pools a chart event tag.
+   * @param {number} beat - Beat associated with the tag
+   * @param {string} type - Tag type
+   */
   removeTag(beat, type) {
     const tag = this.tags[`${type}_${beat}`];
     
@@ -982,6 +1048,15 @@ class ChartRenderer {
     }
   }
   
+  /**
+   * Creates or updates the visible text and color for a chart event tag.
+   * @param {number} beat - Beat associated with the tag
+   * @param {string} type - Tag type
+   * @param {string} text - Display text
+   * @param {number} x - Tag X position
+   * @param {number} y - Tag Y position
+   * @param {number} color - Tint color
+   */
   drawTag(beat, type, text, x, y, color) {
     const existingTag = this.tags[`${type}_${beat}`];
     
@@ -1001,6 +1076,11 @@ class ChartRenderer {
     }
   }
 
+  /**
+   * Kills or destroys a note's pooled sprites and clears its sprite references.
+   * @param {Object} note - Note whose visuals should be released
+   * @param {boolean} [forever=false] - Destroy instead of kill when true
+   */
   killNote(note, forever) {
     if (note.sprite) {
       if (forever) {
@@ -1023,6 +1103,9 @@ class ChartRenderer {
     }
   }
   
+  /**
+   * Removes tags whose backing BPM change, stop, or background no longer exists.
+   */
   cleanupTags() {
     // Cleanup tags that lost their purpose
     Object.entries(this.tags).forEach(tag => {
@@ -1056,10 +1139,22 @@ class ChartRenderer {
     });
   }
   
+  /**
+   * Computes the left X coordinate of a note's column.
+   * @param {Object} note - Note whose column determines the position
+   * @returns {number} Column X coordinate in pixels
+   */
   getXPos(note) {
     return this.calculateLeftOffset() + note.column * (this.COLUMN_SIZE + this.COLUMN_SEPARATION);
   }
   
+  /**
+   * Computes the screen Y position for a target beat at the current time.
+   * @param {number} now - Current time in seconds
+   * @param {number} beat - Current beat position
+   * @param {number} targetBeat - Beat whose Y position is requested
+   * @returns {number} Y coordinate in pixels
+   */
   getYPos(now, beat, targetBeat) {
     let yPos;
     
@@ -1077,6 +1172,14 @@ class ChartRenderer {
     return yPos;
   }
 
+  /**
+   * Updates or creates a timeline sprite for a target beat when visible.
+   * @param {number} targetBeat - Beat represented by the line
+   * @param {number} alpha - Line opacity
+   * @param {number} now - Current time in seconds
+   * @param {number} beat - Current beat position
+   * @returns {Phaser.Sprite|null} The visible line, or null when off-screen
+   */
   updateTimeLine(targetBeat, alpha, now, beat) {
     let yPos = this.getYPos(now, beat, targetBeat);
 
@@ -1104,6 +1207,11 @@ class ChartRenderer {
     return null;
   }
 
+  /**
+   * Finds an active timeline sprite associated with a target beat.
+   * @param {number} targetBeat - Beat to search for
+   * @returns {Phaser.Sprite|null} Matching line, or null when absent
+   */
   findLineForBeat(targetBeat) {
     const aliveLines = this.linesGroup.getAll("alive", true);
 
@@ -1162,6 +1270,9 @@ class ChartRenderer {
     }
   }
 
+  /**
+   * Kills every active timeline line.
+   */
   cleanupAllLines() {
     const aliveLines = this.linesGroup.getAll("alive", true);
 
@@ -1171,6 +1282,10 @@ class ChartRenderer {
     }
   }
 
+  /**
+   * Kills timeline lines that are outside the visible screen bounds.
+   * @param {Set<number>} currentVisibleBeats - Visible beat set from the current frame
+   */
   cleanupInvisibleLines(currentVisibleBeats) {
     const aliveLines = this.linesGroup.getAll("alive", true);
 
@@ -1185,6 +1300,9 @@ class ChartRenderer {
     }
   }
   
+  /**
+   * Kills timeline lines that have not been updated recently.
+   */
   cleanupStuckLines() {
     const aliveLines = this.linesGroup.getAll("alive", true);
 
@@ -1196,6 +1314,12 @@ class ChartRenderer {
     }
   }
 
+  /**
+   * Creates or revives a pooled timeline line sprite.
+   * @param {number} y - Initial Y position
+   * @param {number} alpha - Line opacity
+   * @returns {Phaser.Sprite} The timeline sprite
+   */
   createLine(y, alpha) {
     const existingChild = this.linesGroup.getFirstDead();
 

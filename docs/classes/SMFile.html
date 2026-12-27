@@ -27,7 +27,17 @@
     [heading: "Methods"]
     [table header]
     [ Method | Parameters | Description ]
+    [ resolveMedia | (filename, source, out, opts={}) | Resolves a media filename through a custom resolver, file map, or base URL. ]
+    [ resolveFileUrl | (filename, baseUrl) | Builds a resolvable URL from a filename and optional base URL. ]
+    [ getLastBpm | (bpmChanges, time, valueType) | Finds the BPM change active at the given beat or second value. ]
+    [ beatToSec | (bpmChanges, stops, beat) | Converts a beat position to seconds using BPM changes and stops. ]
     [ generateSM | (songData) | Generates the complete .SM file string from song data. ]
+    [ generateNotesSection | (difficulty, notes) | Generates the #NOTES section for one difficulty. ]
+    [ processFreezeNotes | (notes) | Returns a copy of the notes with hold/freeze tail notes appended. ]
+    [ convertMeasureToSM | (notes, measureNum) | Converts notes in a measure to StepMania row text. ]
+    [ getBeatResolution | (beat) | Finds the smallest standard beat resolution that represents a beat offset. ]
+    [ isBeatDivision | (beat, division) | Checks whether a beat offset aligns with a given division. ]
+    [ generateCustomResolutionMeasure | (notes, totalRows) | Renders a measure using a custom row count when standard resolutions are insufficient. ]
     [/table]
 
 

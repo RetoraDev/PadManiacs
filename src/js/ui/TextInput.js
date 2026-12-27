@@ -211,6 +211,9 @@ class TextInput extends Phaser.Sprite {
     }
   }
   
+  /**
+   * Clears the input text and resets the cursor.
+   */
   clear() {
     this.text = "";
     this.currentIndex = 0;

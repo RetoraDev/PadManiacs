@@ -38,8 +38,8 @@ class ScreenRecorder {
     this.videoBitsPerSecond = 1100000;
     /** @type {number} Frame rate captured from the scaled canvas */
     this.videoFrameRate = 25;
-    /** @type {number} Scale factor for videos TODO: rename it to videoScale */
-    this.scale = 1; // Scale factor for videos TODO: rename it to videoScale
+    /** @type {number} Scale factor applied to captured video frames */
+    this.videoScale = 1;
     /** @type {number} Scale factor applied to screenshots */
     this.imageScale = 7;
 
@@ -73,8 +73,8 @@ class ScreenRecorder {
       // Create a scaled canvas for high-resolution recording
       /** @type {HTMLCanvasElement} Canvas rendered at the scaled recording resolution */
       this.scaledCanvas = document.createElement('canvas');
-      this.scaledCanvas.width = this.canvas.width * this.scale;
-      this.scaledCanvas.height = this.canvas.height * this.scale;
+      this.scaledCanvas.width = this.canvas.width * this.videoScale;
+      this.scaledCanvas.height = this.canvas.height * this.videoScale;
       /** @type {CanvasRenderingContext2D} 2D context of the scaled recording canvas */
       this.scaledContext = this.scaledCanvas.getContext('2d');
       
@@ -439,8 +439,8 @@ class ScreenRecorder {
    * @param {number} newScale - New scale factor
    */
   setScale(newScale) {
-    this.scale = newScale;
-    console.log(`Scale factor set to: ${this.scale}`);
+    this.videoScale = newScale;
+    console.log(`Scale factor set to: ${this.videoScale}`);
   }
   
   // Method to get current scale factor
@@ -449,6 +449,6 @@ class ScreenRecorder {
    * @returns {number} The active scale factor
    */
   getScale() {
-    return this.scale;
+    return this.videoScale;
   }
 }

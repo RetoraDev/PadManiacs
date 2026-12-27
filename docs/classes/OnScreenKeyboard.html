@@ -14,11 +14,13 @@
     <p>Touchscreen on-screen keyboard overlay</p>
 
     [heading: "Description"]
-    <p>OnScreenKeyboard is a full character keyboard rendered as a Phaser sprite whose keys are defined as rectangles over the 'ui_keyboard' texture. It updates its highlight based on the active pointer or a mapped gamepad shortcut and routes typed characters through onDown/onUp signals to any focused element that exposes a receiveInput function.</p>
+    <p>OnScreenKeyboard is a full character keyboard rendered as a Phaser sprite whose keys are defined as rectangles over the 'ui_keyboard' texture. A blinking cursor selects a key, moved with the dpad or arrow keys. The A button presses the selected key, B erases, START confirms, and SELECT toggles caps lock. Typed input is routed through onDown/onUp signals to any focused element that exposes a receiveInput function. A first highlight pass draws the blinking cursor and a second pass draws the white box on the key currently held down.</p>
 
     [heading: "Key Features"]
     [list]
     * Renders a texture-based keyboard with individually mapped keys
+    * Navigates keys with the dpad or arrow keys and a blinking cursor
+    * Types with A, erases with B, confirms with START, toggles caps with SELECT
     * Highlights the currently active key and shift state
     * Supports symbol and shift toggle keys plus action keys
     * Sends typed input to the window's focused element
@@ -37,10 +39,14 @@
     [ Property | Type | Description ]
     [ keys | Object[] | Definitions of every key drawn on the keyboard texture ]
     [ actionMap | Object | Map of special key action names to methods of this class ]
-    [ highlight | Phaser.Graphics | Graphics object that draws the pressed key highlight ]
+    [ cursor | Phaser.Graphics | First pass: blinking cursor drawn on the selected key ]
+    [ highlight | Phaser.Graphics | Second pass: white box drawn on the key being held down ]
     [ visible | boolean | Whether the keyboard sprite is visible ]
     [ activeKey | ?Object | The key currently being pressed or hovered ]
     [ keyboardKey | ?Object | The key pressed via the physical keyboard ]
+    [ cursorKey | ?Object | The key currently selected by the navigation cursor ]
+    [ heldGamepadKey | ?Object | The key held down with the gamepad A or B button ]
+    [ directPrev | ?Object | Direct gamepad/touch state from the previous frame ]
     [ previousShiftState | boolean | Shift state from the previous frame ]
     [ previousActiveKey | ?Object | Active key from the previous frame ]
     [ keycode | ?string | Key code of the last pressed key ]
@@ -54,7 +60,16 @@
     [heading: "Methods"]
     [table header]
     [ Method | Parameters | Description ]
-    [ addListeners | () | Registers keyboard listeners that map physical key presses to keyboard keys. ]
+    [ addListeners | () | Registers keyboard listeners that map physical key presses to keyboard keys. Arrow keys move the navigation cursor instead of typing. ]
+    [ getDirectHeld | () | Reads the physical gamepad and touch directions without keyboard-mapped actions. Keyboard letters are excluded so typing does not also move the cursor. ]
+    [ ensureCursorKey | () | Keeps the cursor on a key that exists in the current layout. ]
+    [ handleDirectInput | () | Applies edge-triggered dpad, face button, and touch controller actions. ]
+    [ confirmInput | () | Confirms the focused element, matching the START button behavior. ]
+    [ getEraseKey | () | Finds the erase key used by the B button. ]
+    [ moveCursor | (direction) | Moves the navigation cursor to the nearest key in a direction. ]
+    [ isKeyActive | (key) | Returns whether a key can be pressed in the active symbol layer. ]
+    [ drawHighlight | () | Second pass: draws the white box on the held key and the active shift keys. ]
+    [ drawCursor | () | First pass: draws the blinking cursor on the selected key. ]
     [ getKeyUnderPointer | (pointer) | Finds the key whose rectangle contains the given pointer position. ]
     [ toggleSymbol | () | Toggles the symbol layer and switches the keyboard texture frame. ]
     [ toggleShift | () | Toggles shift mode which uppercases typed input. ]
@@ -62,7 +77,7 @@
     [ handleAction | (action) | Handle special key actions like 'symbol' or 'shift' ]
     [ sendInput | (key={}, input='') | Sends the typed input to the window's focused element if it supports receiving input. ]
     [ onKeyUp | (key) | Clears the active keycode and dispatches the key-up signal. ]
-    [ update | () | Tracks the active key from the pointer or keyboard and redraws the highlight. Call every frame while the keyboard is on screen. ]
+    [ update | () | Polls input, executes pressed keys, and redraws the cursor and highlight. Call every frame while the keyboard is on screen. ]
     [/table]
 
 

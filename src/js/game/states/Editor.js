@@ -3066,6 +3066,11 @@ class Editor {
     }
   }
 
+  /**
+   * Sanitizes a file name for cross-platform export by replacing unsafe characters.
+   * @param {string} name - Raw file name
+   * @returns {string} Sanitized file name
+   */
   sanitizeExportName(name) {
     let out = String(name || "").trim();
     out = out.replace(/[\\\/:*?"<>|]/g, "_").replace(/\s+/g, " ").trim();
@@ -3073,6 +3078,10 @@ class Editor {
     return out;
   }
 
+  /**
+   * Derives a safe export base file name from the chart title or current date.
+   * @returns {string} Sanitized base name
+   */
   getExportBaseName() {
     const title = this.song && this.song.chart ? this.song.chart.title : "";
     const sanitized = this.sanitizeExportName(title);
@@ -3206,6 +3215,11 @@ class Editor {
     }
   }
 
+  /**
+   * Collects the chart's background and background-change entries for export.
+   * @param {boolean} [videosOnly=false] - When true, keep only video backgrounds
+   * @returns {Array<{filename:string, data:Object}>} Unique export entries
+   */
   getBackgroundExportEntries(videosOnly) {
     const chart = this.song && this.song.chart ? this.song.chart : {};
     const entries = [];
@@ -3618,10 +3632,17 @@ class Editor {
     });
   }
   
-  // TODO: Better jsdoc for this
   /**
-   * Create numeric input method
-   * @param {object} parameters - Paramerers for the numeric input
+   * Opens the numeric input and on-screen numeric keyboard.
+   * @param {Object} [parameters={}] - Numeric input options
+   * @param {number} [parameters.value=0] - Initial value
+   * @param {number} [parameters.min=0] - Minimum allowed value
+   * @param {number} [parameters.max=1000] - Maximum allowed value
+   * @param {number} [parameters.decimals=0] - Number of decimal places
+   * @param {number} [parameters.x=80] - Input x position
+   * @param {number} [parameters.y=54] - Input y position
+   * @param {Function} [parameters.onConfirm] - Called with the confirmed numeric value
+   * @param {Function} [parameters.onCancel] - Called when input is cancelled
    */
   numberInput({
     value = 0,

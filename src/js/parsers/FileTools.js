@@ -299,9 +299,22 @@ class FileTools {
   }
   
   // NOTE: Kept for compatibility
+  /**
+   * Reads a File object as a binary string-backed Uint8Array.
+   * @deprecated Kept only for backward compatibility; use readAsBinaryString instead.
+   * @param {File} file - The File object to read
+   * @returns {Promise<Uint8Array>} The binary content as a Uint8Array
+   */
   static readBinaryFile(file) {
     return FileTools.readAsBinaryString(file);
   }
+
+  /**
+   * Reads a File object as UTF-8 text.
+   * @deprecated Kept only for backward compatibility; use readAsText instead.
+   * @param {File} file - The File object to read
+   * @returns {Promise<string>} Resolves with the text content
+   */
   static readTextFile(file) {
     return FileTools.readAsText(file);
   }

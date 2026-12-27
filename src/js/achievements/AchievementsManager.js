@@ -30,9 +30,13 @@ class AchievementsManager {
     this.newAchievements = [];
 
     // Time tracking properties
+    /** @type {?number} Interval ID for the periodic time tracking */
     this.timeUpdateInterval = null;
+    /** @type {?number} Session start timestamp in milliseconds */
     this.sessionStartTime = null;
+    /** @type {?number} Timestamp of the last stats update */
     this.lastUpdateTime = null;
+    /** @type {boolean} Whether time tracking is currently active */
     this.isTracking = false;
   }
 

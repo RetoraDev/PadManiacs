@@ -29,12 +29,18 @@
     [ Method | Parameters | Description ]
     [ extractBase64 | (dataUrl) | Strips the data URI prefix from a data URI string, returning raw Base64. ]
     [ getFilename | (url) | Extracts the filename portion from a URL or file path. ]
+    [ getFilenameWithoutExtension | (url) | Extracts the filename portion from a URL or file path without the file extension. ]
     [ getDirectory | (url) | Extracts the directory portion from a URL or file path. ]
     [ getExtension | (url) | Extracts the file extension from a URL or file path. ]
     [ loadTextFile | (url) | Fetches a text file from a URL using XMLHttpRequest. ]
+    [ fetchUrlAsArrayBuffer | (url) | Fetches a resource as an ArrayBuffer, supporting http, https, blob, data, and file URLs. ]
     [ readAsText | (file) | Reads a File object as text using FileReader. ]
     [ readAsBinaryString | (file) | Reads a File object as a binary string using FileReader. ]
+    [ readBinaryFile | (file) | Reads a File object as a binary string-backed Uint8Array. ]
+    [ readTextFile | (file) | Reads a File object as UTF-8 text. ]
     [ readAsArrayBuffer | (file) | Reads a File object as ArrayBuffer using FileReader. ]
+    [ getMimeType | (filename) | Returns a mime type for the given file name. ]
+    [ appendAfterFileName | (filename, content) | Appends the given text after the filename, before the extension. ]
     [/table]
 
 

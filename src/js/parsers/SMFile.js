@@ -2,6 +2,7 @@
  * @class SMFile
  * @category Parser Classes
  * @summary StepMania .SM file parsing and generation
+ * @constructor
  * @features
  * Parses .SM content from local (baseUrl) or external (file map) sources
  * Generates complete .SM file content from internal song data
@@ -256,6 +257,15 @@ class SMFile {
     return out;
   }
 
+  /**
+   * Resolves a media filename through a custom resolver, file map, or base URL.
+   * @param {string} filename - Media filename referenced by the .SM file
+   * @param {Object} source - Source adapter containing baseUrl, files, and/or resolveFile
+   * @param {Object} [out] - Parsed song object receiving resolved file URL mappings
+   * @param {Object} [opts={}] - Resolution options
+   * @param {boolean} [opts.forLyrics=false] - Skip storing the URL in out.fileUrls
+   * @returns {Object|null} Object with url and file properties, or null if unresolved
+   */
   static resolveMedia(filename, source, out, opts = {}) {
     if (!filename) return null;
     if (source.resolveFile) {
@@ -286,9 +296,26 @@ class SMFile {
     return null;
   }
 
+  /**
+   * Loads text content from a URL through FileTools.
+   * @param {string} url - URL to fetch
+   * @returns {Promise<string|null>} Resolves with the text content or null on failure
+   */
   static async loadTextFile(url) { return FileTools.loadTextFile(url); }
+
+  /**
+   * Reads the text content of a File object through FileTools.
+   * @param {File|Object} file - File object to read
+   * @returns {Promise<string>} Resolves with the text content
+   */
   static async readFileContent(file) { return FileTools.readTextFile(file); }
 
+  /**
+   * Builds a resolvable URL from a filename and optional base URL.
+   * @param {string} filename - Filename or absolute URL
+   * @param {string} baseUrl - Base URL to prepend for relative filenames
+   * @returns {string} Resolved filename or URL
+   */
   static resolveFileUrl(filename, baseUrl) {
     if (!filename) return '';
     if (filename.startsWith('http://') || filename.startsWith('https://') || filename.startsWith('//') || filename.startsWith('file://') || filename.startsWith('blob:') || filename.startsWith('data:')) return filename;
@@ -297,10 +324,24 @@ class SMFile {
     return filename;
   }
 
+  /**
+   * Finds the BPM change active at the given beat or second value.
+   * @param {Array<Object>} bpmChanges - Sorted BPM change entries
+   * @param {number} time - Beat or second value to look up
+   * @param {string} valueType - Entry property to compare ('beat' or 'sec')
+   * @returns {Object|undefined} BPM change active at the requested time
+   */
   static getLastBpm(bpmChanges, time, valueType) {
     return bpmChanges.find((e, i, a) => i + 1 == a.length || a[i + 1][valueType] >= time);
   }
 
+  /**
+   * Converts a beat position to seconds using BPM changes and stops.
+   * @param {Array<Object>} bpmChanges - BPM change entries
+   * @param {Array<Object>} stops - Stop entries
+   * @param {number} beat - Beat position to convert
+   * @returns {number} Time in seconds at the given beat
+   */
   static beatToSec(bpmChanges, stops, beat) {
     if (!bpmChanges || bpmChanges.length === 0) return beat;
     const b = SMFile.getLastBpm(bpmChanges, beat, 'beat');
@@ -367,6 +408,12 @@ class SMFile {
     return smContent;
   }
 
+  /**
+   * Generates the #NOTES section for one difficulty.
+   * @param {Object} difficulty - Difficulty descriptor with type and rating
+   * @param {Array<Object>} notes - Note objects belonging to the difficulty
+   * @returns {string} Complete #NOTES section text
+   */
   static generateNotesSection(difficulty, notes) {
     const processedNotes = this.processFreezeNotes(notes);
     let notesContent = `#NOTES:\n`;
@@ -393,6 +440,11 @@ class SMFile {
     return notesContent;
   }
 
+  /**
+   * Returns a copy of the notes with hold/freeze tail notes appended.
+   * @param {Array<Object>} notes - Note objects to process
+   * @returns {Array<Object>} Sorted note list including generated tail notes
+   */
   static processFreezeNotes(notes) {
     const processedNotes = [...notes];
     const freezeTails = [];
@@ -406,6 +458,12 @@ class SMFile {
     return processedNotes;
   }
 
+  /**
+   * Converts notes in a measure to StepMania row text.
+   * @param {Array<Object>} notes - Notes inside the measure
+   * @param {number} measureNum - Measure number being rendered
+   * @returns {string} Newline-separated row text for the measure
+   */
   static convertMeasureToSM(notes, measureNum) {
     const normalizedNotes = notes.map(note => ({ ...note, beatInMeasure: note.beat - (measureNum * 4) }));
     const beatPositions = normalizedNotes.map(n => n.beatInMeasure);
@@ -445,18 +503,35 @@ class SMFile {
     return rowArray.join('\n');
   }
 
+  /**
+   * Finds the smallest standard beat resolution that represents a beat offset.
+   * @param {number} beat - Beat offset within the measure
+   * @returns {number} Resolution value used for row generation
+   */
   static getBeatResolution(beat) {
     const divisions = [1, 2, 4, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192];
     for (const division of divisions) if (this.isBeatDivision(beat, division)) return 4 / division;
     return 4 / divisions[divisions.length - 1];
   }
 
+  /**
+   * Checks whether a beat offset aligns with a given division.
+   * @param {number} beat - Beat offset within the measure
+   * @param {number} division - Division value to test
+   * @returns {boolean} True when the beat aligns with the division
+   */
   static isBeatDivision(beat, division) {
     const epsilon = 0.0001;
     const remainder = (beat * division) % 4;
     return Math.abs(remainder) < epsilon || Math.abs(remainder - 4) < epsilon;
   }
 
+  /**
+   * Renders a measure using a custom row count when standard resolutions are insufficient.
+   * @param {Array<Object>} notes - Normalized notes with beatInMeasure offsets
+   * @param {number} totalRows - Total rows to generate for the measure
+   * @returns {string} Newline-separated row text for the measure
+   */
   static generateCustomResolutionMeasure(notes, totalRows) {
     const rowsPerBeat = totalRows / 4;
     const rowArray = new Array(totalRows);

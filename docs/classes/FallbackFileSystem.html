@@ -23,6 +23,23 @@
     * Prevents runtime crashes when file access is unavailable
     [/list]
 
+    [heading: "Methods"]
+    [table header]
+    [ Method | Parameters | Description ]
+    [ getDirectory | (path) | Rejects directory lookup because the environment has no filesystem. ]
+    [ listDirectories | (dirEntry) | Rejects directory listing because the environment has no filesystem. ]
+    [ listAllDirectories | (startDir) | Rejects recursive directory listing because the environment has no filesystem. ]
+    [ listFiles | (dirEntry) | Rejects file listing because the environment has no filesystem. ]
+    [ getFile | (fileEntry) | Rejects file lookup because the environment has no filesystem. ]
+    [ readFileContent | (file) | Rejects file reads because the environment has no filesystem. ]
+    [ saveFile | (dirEntry, fileData, fileName) | Rejects file writes because the environment has no filesystem. ]
+    [ createEmptyFile | (dirEntry, fileName, isAppend) | Rejects empty-file creation because the environment has no filesystem. ]
+    [ writeFile | (fileEntry, dataObj, isAppend) | Rejects file writes because the environment has no filesystem. ]
+    [ deleteFile | (fileEntry) | Rejects file deletion because the environment has no filesystem. ]
+    [ createDirectory | (rootDirEntry, dirName) | Rejects directory creation because the environment has no filesystem. ]
+    [/table]
+
+
     [heading: "Example Usage (Modding)"]
     [codeblock javascript]
 // The fallback is selected automatically when neither NW.js nor Cordova is detected

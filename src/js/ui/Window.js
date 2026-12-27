@@ -540,6 +540,9 @@ class Window extends Phaser.Sprite {
     this.updateScrollBar();
   }
 
+  /**
+   * Plays the UI navigation sound when enabled.
+   */
   playNavSound() {
     ENABLE_UI_SFX && Audio.play('ui_nav');
   }

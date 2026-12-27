@@ -158,7 +158,10 @@ window.openExternalUrl = url => {
   }
 };
 
-// TODO: Pending documentation
+/**
+ * Give a localStorage key for the given song
+ * @param {Object} song - The song to make the key for
+ */
 window.getSongKey = song => {
   if (!song) return null;
   
@@ -174,7 +177,12 @@ window.getSongKey = song => {
   return `unknown_${Date.now()}`;
 }
 
-// TODO: Pending documentation
+/**
+ * Maps a numeric difficulty value to a color between green and red.
+ * @param {number} value - Difficulty value to map
+ * @param {boolean} [returnIntFormat=false] - Return a numeric tint instead of a hex string
+ * @returns {string|number} Hex color string, or integer RGB tint when returnIntFormat is true
+ */
 window.getDifficultyColor = (value, returnIntFormat = false) => {
   const max = 11; // The actual maximum considered difficulty
   
@@ -241,7 +249,15 @@ const Audio = {
   }
 };
 
-// TODO: Pending documentation
+/**
+ * Creates a horizontal transparent-edge gradient sprite.
+ * @param {number} x - Sprite x position
+ * @param {number} y - Sprite y position
+ * @param {number} width - Gradient width in pixels
+ * @param {number} height - Gradient height in pixels
+ * @param {string} [color] - CSS color used in the opaque center stops
+ * @returns {Phaser.Sprite} Gradient sprite added to the game world
+ */
 const createGradientBackground = (x, y, width, height, color) => {
   const bitmap = game.add.bitmapData(width, height);
     

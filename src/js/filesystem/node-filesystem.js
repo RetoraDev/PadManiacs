@@ -64,6 +64,10 @@ class NodeDirectoryEntry {
     this.nativeURL = toFileUrl(osPath, true);
   }
 
+  /**
+   * Creates a Cordova-style directory reader for this directory.
+   * @returns {Object} Reader with readEntries(successCallback, errorCallback)
+   */
   createReader() {
     const fs = require('fs');
     const path = require('path');
@@ -108,6 +112,14 @@ class NodeDirectoryEntry {
     };
   }
 
+  /**
+   * Resolves or creates a child directory entry.
+   * @param {string} path - Child directory path relative to this directory
+   * @param {Object} [options] - Cordova-style options
+   * @param {boolean} [options.create=false] - Create the directory when missing
+   * @param {Function} successCallback - Called with the NodeDirectoryEntry
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   getDirectory(path, options, successCallback, errorCallback) {
     const fs = require('fs');
     const pathModule = require('path');
@@ -143,6 +155,14 @@ class NodeDirectoryEntry {
     }
   }
 
+  /**
+   * Resolves or creates a child file entry.
+   * @param {string} path - Child file path relative to this directory
+   * @param {Object} [options] - Cordova-style options
+   * @param {boolean} [options.create=false] - Create the file when missing
+   * @param {Function} successCallback - Called with the NodeFileEntry
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   getFile(path, options, successCallback, errorCallback) {
     const fs = require('fs');
     const pathModule = require('path');
@@ -180,6 +200,11 @@ class NodeDirectoryEntry {
     }
   }
 
+  /**
+   * Recursively removes this directory and all of its contents.
+   * @param {Function} successCallback - Called when removal completes
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   removeRecursively(successCallback, errorCallback) {
     const fs = require('fs');
     const path = require('path');
@@ -256,6 +281,11 @@ class NodeFileEntry {
     this.nativeURL = toFileUrl(osPath, false);
   }
 
+  /**
+   * Creates a Cordova-style writer for this file.
+   * @param {Function} successCallback - Called with a writer exposing write(data, onDone, onError)
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   createWriter(successCallback, errorCallback) {
     const fs = require('fs');
     const path = require('path');
@@ -328,6 +358,11 @@ class NodeFileEntry {
     }
   }
 
+  /**
+   * Builds a Cordova-style file descriptor with metadata and URL helpers.
+   * @param {Function} successCallback - Called with the file descriptor object
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   file(successCallback, errorCallback) {
     const fs = require('fs');
     const path = require('path');
@@ -359,6 +394,11 @@ class NodeFileEntry {
     }
   }
 
+  /**
+   * Resolves the MIME type for a filename.
+   * @param {string} filename - Filename to inspect
+   * @returns {string} MIME type for the file extension
+   */
   getMimeType(filename) {
     return FileTools.getMimeType(filename);
   }

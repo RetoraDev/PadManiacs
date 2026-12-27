@@ -28,15 +28,21 @@ class WindowManager {
     /** @type {Window} Window that currently receives navigation input */
     this.focusedWindow = null;
     
+    /** @type {Object} Gamepad instance used for navigation */
     this.gamepad = gamepad;
 
     // Track input states to prevent repeated inputs
+    /** @type {?number} Timestamp of the first press used for cooldown timing */
     this.firstPressTime = undefined;
+    /** @type {number} Timestamp of the last processed press */
     this.lastPress = 0;
     
     // Mouse state
+    /** @type {object} Previous mouse position snapshot */
     this.previousMousePosition = { x: 0, y: 0 };
+    /** @type {object|null} Previous mouse target */
     this.previousMouseTarget = null;
+    /** @type {object|null} Current mouse target under the window */
     this.mouseTarget = null;
   }
 

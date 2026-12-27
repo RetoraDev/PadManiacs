@@ -122,46 +122,108 @@ class FileSystemTools {
   }
 
   // Wrap all Cordova FileSystem methods
+  /**
+   * Resolves a directory path through the active platform backend.
+   * @param {string} path - Directory path relative to the platform root
+   * @returns {Promise<Object>} Resolves with the directory entry
+   */
   getDirectory(path) {
     return this.fileSystem.getDirectory(path);
   }
 
+  /**
+   * Lists immediate child directories within a directory entry.
+   * @param {Object} dirEntry - Directory entry to inspect
+   * @returns {Promise<Array>} Resolves with child directory entries
+   */
   listDirectories(dirEntry) {
     return this.fileSystem.listDirectories(dirEntry);
   }
 
+  /**
+   * Recursively lists all descendant directories under a starting entry.
+   * @param {Object} startDir - Directory entry to traverse
+   * @returns {Promise<Array>} Resolves with every descendant directory entry
+   */
   listAllDirectories(startDir) {
     return this.fileSystem.listAllDirectories(startDir);
   }
 
+  /**
+   * Lists immediate child files within a directory entry.
+   * @param {Object} dirEntry - Directory entry to inspect
+   * @returns {Promise<Array>} Resolves with child file entries
+   */
   listFiles(dirEntry) {
     return this.fileSystem.listFiles(dirEntry);
   }
 
+  /**
+   * Retrieves the platform file object from a file entry.
+   * @param {Object} fileEntry - File entry to resolve
+   * @returns {Promise<File|Object>} Resolves with the file descriptor
+   */
   getFile(fileEntry) {
     return this.fileSystem.getFile(fileEntry);
   }
 
+  /**
+   * Reads a file as text through the active backend.
+   * @param {File|Object} file - File object to read
+   * @returns {Promise<string>} Resolves with the text content
+   */
   readFileContent(file) {
     return this.fileSystem.readFileContent(file);
   }
   
+  /**
+   * Saves data to a file, creating it when needed.
+   * @param {Object} dirEntry - Parent directory entry
+   * @param {string|Blob|ArrayBuffer} fileData - Data to write
+   * @param {string} fileName - Destination file name
+   * @returns {Promise<Object>} Resolves with the file entry
+   */
   saveFile(dirEntry, fileData, fileName) {
     return this.fileSystem.saveFile(dirEntry, fileData, fileName);
   }
   
+  /**
+   * Creates an empty file or opens an existing file.
+   * @param {Object} dirEntry - Parent directory entry
+   * @param {string} fileName - File name to create
+   * @param {boolean} isAppend - Whether to append to existing content
+   * @returns {Promise<Object>} Resolves with the file entry
+   */
   createEmptyFile(dirEntry, fileName, isAppend) {
     return this.fileSystem.createEmptyFile(dirEntry, fileName, isAppend);
   }
   
+  /**
+   * Writes data to an existing file entry.
+   * @param {Object} fileEntry - File entry to write to
+   * @param {string|Blob|ArrayBuffer} dataObj - Data to write
+   * @param {boolean} isAppend - Whether to append instead of overwrite
+   * @returns {Promise<Object>} Resolves with the file writer
+   */
   writeFile(fileEntry, dataObj, isAppend) {
     return this.fileSystem.writeFile(fileEntry, dataObj, isAppend);
   }
   
+  /**
+   * Deletes a file from the filesystem.
+   * @param {Object} fileEntry - File entry to remove
+   * @returns {Promise<boolean>} Resolves true once the file is removed
+   */
   deleteFile(fileEntry) {
     return this.fileSystem.deleteFile(fileEntry);
   }
   
+  /**
+   * Creates a subdirectory inside a parent directory.
+   * @param {Object} rootDirEntry - Parent directory entry
+   * @param {string} dirName - Name of the subdirectory to create
+   * @returns {Promise<Object>} Resolves with the new directory entry
+   */
   createDirectory(rootDirEntry, dirName) {
     return this.fileSystem.createDirectory(rootDirEntry, dirName);
   }

@@ -96,6 +96,13 @@ class BpmDetector {
   // --------------------------------------------------------------------------------------------
   // Audio preparation and onset detection
 
+  /**
+   * Mixes the requested audio range down to mono samples.
+   * @param {AudioBuffer} audioBuffer - Source audio buffer
+   * @param {number} startFrame - First sample frame to read
+   * @param {number} numFrames - Number of frames to extract
+   * @returns {Float32Array} Mono sample window
+   */
   _getMonoSamples(audioBuffer, startFrame, numFrames) {
     const channels = audioBuffer.numberOfChannels || 1;
     const out = new Float32Array(numFrames);
@@ -120,6 +127,12 @@ class BpmDetector {
     return out;
   }
 
+  /**
+   * Detects onset positions using spectral flux and peak picking.
+   * @param {Float32Array} samples - Mono audio samples
+   * @param {number} samplerate - Sample rate of the audio
+   * @returns {Array<{pos:number, strength:number}>} Detected onsets
+   */
   _findOnsets(samples, samplerate) {
     const n = samples.length;
     if (n < 2048) return [];
@@ -190,6 +203,11 @@ class BpmDetector {
     return onsets;
   }
 
+  /**
+   * Recomputes onset strengths from waveform amplitude around each onset.
+   * @param {Float32Array} samples - Mono audio samples
+   * @param {Array<{pos:number, strength:number}>} onsets - Onsets to update in place
+   */
   _recomputeOnsetStrengths(samples, onsets) {
     const n = samples.length;
     for (let i = 0; i < onsets.length; i++) {
@@ -203,6 +221,11 @@ class BpmDetector {
     }
   }
 
+  /**
+   * Builds a Hann window of the requested size.
+   * @param {number} size - Window length in samples
+   * @returns {Float64Array} Window coefficients
+   */
   _hannWindow(size) {
     const w = new Float64Array(size);
     const t = (2 * Math.PI) / (size - 1);
@@ -210,6 +233,11 @@ class BpmDetector {
     return w;
   }
 
+  /**
+   * Performs an in-place radix-2 fast Fourier transform.
+   * @param {Float64Array} re - Real components (modified in place)
+   * @param {Float64Array} im - Imaginary components (modified in place)
+   */
   _fft(re, im) {
     const n = re.length;
     // bit-reversal permutation
@@ -248,16 +276,37 @@ class BpmDetector {
   // --------------------------------------------------------------------------------------------
   // ArrowVortex tempo estimation (ported)
 
+  /**
+   * Fills an existing array with Hamming window coefficients.
+   * @param {Float64Array} out - Destination array
+   * @param {number} n - Number of coefficients to write
+   */
   _createHammingWindow(out, n) {
     const t = (2 * Math.PI) / (n - 1);
     for (let i = 0; i < n; i++) out[i] = 0.54 - 0.46 * Math.cos(i * t);
   }
 
+  /**
+   * Subtracts the polynomial trend from a raw fitness value.
+   * @param {number} obj - Raw fitness value
+   * @param {Float64Array} coefs - Polynomial coefficients
+   * @param {number} interval - Interval value used as x
+   * @returns {number} Normalized fitness
+   */
   _normalizeFitness(obj, coefs, interval) {
     const x = interval, x2 = x * x, x3 = x2 * x;
     return obj - (coefs[0] + coefs[1] * x + coefs[2] * x2 + coefs[3] * x3);
   }
 
+  /**
+   * Computes wrapped gap confidence around a candidate beat position.
+   * @param {Float64Array} wrappedOnsets - Onset strengths folded by interval
+   * @param {Float64Array} windowArr - Hamming window coefficients
+   * @param {number} windowSize - Window length
+   * @param {number} interval - Beat interval in frames
+   * @param {number} gapPos - Candidate position within the interval
+   * @returns {number} Confidence area around the gap
+   */
   _gapConfidence(wrappedOnsets, windowArr, windowSize, interval, gapPos) {
     const half = windowSize >> 1;
     let area = 0.0;
@@ -285,6 +334,17 @@ class BpmDetector {
     return area;
   }
 
+  /**
+   * Computes downsampled tempo confidence for one interval.
+   * @param {Array} onsets - Detected onsets
+   * @param {Float64Array} wrappedOnsets - Scratch buffer for folded strengths
+   * @param {Int32Array} wrappedPos - Scratch buffer for folded positions
+   * @param {Float64Array} windowArr - Hamming window coefficients
+   * @param {number} windowSize - Window length
+   * @param {number} interval - Beat interval in frames
+   * @param {number} downsample - Right-shift downsample factor
+   * @returns {number} Highest confidence found
+   */
   _getConfidenceForInterval(onsets, wrappedOnsets, wrappedPos, windowArr, windowSize, interval, downsample) {
     const nOn = onsets.length;
     // clear
@@ -309,6 +369,16 @@ class BpmDetector {
     return highest;
   }
 
+  /**
+   * Computes full-resolution tempo confidence for one interval.
+   * @param {Array} onsets - Detected onsets
+   * @param {Float64Array} wrappedOnsets - Scratch buffer for folded strengths
+   * @param {Int32Array} wrappedPos - Scratch buffer for folded positions
+   * @param {Float64Array} windowArr - Hamming window coefficients
+   * @param {number} windowSize - Window length
+   * @param {number} interval - Beat interval in frames
+   * @returns {number} Highest confidence found
+   */
   _getConfidenceForIntervalFine(onsets, wrappedOnsets, wrappedPos, windowArr, windowSize, interval) {
     const nOn = onsets.length;
     for (let i = 0; i < interval && i < wrappedOnsets.length; i++) wrappedOnsets[i] = 0;
@@ -330,10 +400,33 @@ class BpmDetector {
     return highest;
   }
 
+  /**
+   * Converts an interval index into a BPM value.
+   * @param {number} samplerate - Audio sample rate
+   * @param {number} intervalIndex - Offset into the interval range
+   * @param {number} minInterval - Minimum interval in frames
+   * @returns {number} Tempo in beats per minute
+   */
   _intervalToBPM(samplerate, intervalIndex, minInterval) {
     return (samplerate * 60.0) / (intervalIndex + minInterval);
   }
 
+  /**
+   * Fills fine-grained fitness values for an interval range.
+   * @param {Float64Array} fitness - Fitness buffer
+   * @param {Float64Array} coefs - Polynomial normalization coefficients
+   * @param {Array} onsets - Detected onsets
+   * @param {Float64Array} wrappedOnsets - Scratch buffer for folded strengths
+   * @param {Int32Array} wrappedPos - Scratch buffer for folded positions
+   * @param {Float64Array} windowArr - Hamming window coefficients
+   * @param {number} windowSize - Window length
+   * @param {number} samplerate - Audio sample rate
+   * @param {number} minInterval - Minimum interval in frames
+   * @param {number} numIntervals - Number of interval slots
+   * @param {number} begin - Inclusive start index
+   * @param {number} end - Exclusive end index
+   * @returns {{begin:number, end:number}} Clamped range that was processed
+   */
   _fillIntervalRange(fitness, coefs, onsets, wrappedOnsets, wrappedPos, windowArr, windowSize, samplerate, minInterval, numIntervals, begin, end) {
     begin = Math.max(begin, 0);
     end = Math.min(end, numIntervals);
@@ -348,6 +441,13 @@ class BpmDetector {
     return { begin, end };
   }
 
+  /**
+   * Finds the highest-fitness interval index in a range.
+   * @param {Float64Array} fitness - Fitness buffer
+   * @param {number} begin - Inclusive start index
+   * @param {number} end - Exclusive end index
+   * @returns {number} Index with the highest fitness
+   */
   _findBestInterval(fitness, begin, end) {
     let best = begin;
     let highest = -Infinity;
@@ -357,6 +457,10 @@ class BpmDetector {
     return best;
   }
 
+  /**
+   * Removes tempo candidates that duplicate another at half or double BPM.
+   * @param {Array<{bpm:number}>} tempo - Candidate list modified in place
+   */
   _removeDuplicates(tempo) {
     for (let i = 0; i < tempo.length; i++) {
       const bpm = tempo[i].bpm, doubled = bpm * 2.0, halved = bpm * 0.5;
@@ -368,6 +472,18 @@ class BpmDetector {
     }
   }
 
+  /**
+   * Computes normalized confidence for a specific BPM value.
+   * @param {Array} onsets - Detected onsets
+   * @param {Float64Array} wrappedOnsets - Scratch buffer for folded strengths
+   * @param {Int32Array} wrappedPos - Scratch buffer for folded positions
+   * @param {Float64Array} windowArr - Hamming window coefficients
+   * @param {number} windowSize - Window length
+   * @param {number} samplerate - Audio sample rate
+   * @param {number} bpm - Tempo to evaluate
+   * @param {Float64Array} coefs - Polynomial normalization coefficients
+   * @returns {number} Confidence for the BPM
+   */
   _getConfidenceForBPM(onsets, wrappedOnsets, wrappedPos, windowArr, windowSize, samplerate, bpm, coefs) {
     const nOn = onsets.length;
     const intervalf = samplerate * 60.0 / bpm;
@@ -393,6 +509,17 @@ class BpmDetector {
     return highest;
   }
 
+  /**
+   * Rounds candidate BPMs when the rounded value keeps comparable confidence.
+   * @param {Array<{bpm:number}>} tempo - Candidate list modified in place
+   * @param {Array} onsets - Detected onsets
+   * @param {Float64Array} wrappedOnsets - Scratch buffer for folded strengths
+   * @param {Int32Array} wrappedPos - Scratch buffer for folded positions
+   * @param {Float64Array} windowArr - Hamming window coefficients
+   * @param {number} windowSize - Window length
+   * @param {number} samplerate - Audio sample rate
+   * @param {Float64Array} coefs - Polynomial normalization coefficients
+   */
   _roundBPMValues(tempo, onsets, wrappedOnsets, wrappedPos, windowArr, windowSize, samplerate, coefs) {
     for (let t = 0; t < tempo.length; t++) {
       const roundBPM = Math.round(tempo[t].bpm);
@@ -407,6 +534,12 @@ class BpmDetector {
     }
   }
 
+  /**
+   * Estimates the top BPM candidates from detected onsets.
+   * @param {Array<{pos:number, strength:number}>} onsets - Detected onsets
+   * @param {number} samplerate - Audio sample rate
+   * @returns {Array<{bpm:number, offset:number, fitness:number}>} Ranked candidates
+   */
   _calculateBPM(onsets, samplerate) {
     const tempo = [];
     if (!onsets || onsets.length < 2) return tempo;
@@ -480,6 +613,11 @@ class BpmDetector {
   // --------------------------------------------------------------------------------------------
   // Offset estimation (ported)
 
+  /**
+   * Placeholder slope buffer initializer retained for ArrowVortex parity.
+   * @param {Float32Array} samples - Mono audio samples
+   * @param {Float64Array} out - Destination slope buffer
+   */
   _computeSlopes(samples, out) {
     const n = samples.length;
     const samplerateApprox = 44100; // not passed; window is relative but AV uses samplerate/20
@@ -487,6 +625,13 @@ class BpmDetector {
     for (let i = 0; i < n; i++) out[i] = 0;
   }
 
+  /**
+   * Estimates beat offsets for candidate tempos.
+   * @param {Float32Array} samples - Mono audio samples
+   * @param {number} samplerate - Audio sample rate
+   * @param {Array} onsets - Detected onsets
+   * @param {Array<{bpm:number, offset:number}>} tempo - Candidates updated in place
+   */
   _calculateOffset(samples, samplerate, onsets, tempo) {
     if (!tempo.length) return;
 
@@ -514,6 +659,18 @@ class BpmDetector {
     }
   }
 
+  /**
+   * Finds the strongest phase offset for a BPM using folded onsets.
+   * @param {Array} onsets - Detected onsets
+   * @param {Float64Array} wrappedOnsets - Scratch buffer for folded strengths
+   * @param {Int32Array} wrappedPos - Scratch buffer for folded positions
+   * @param {Float64Array} windowArr - Hamming window coefficients
+   * @param {number} windowSize - Window length
+   * @param {number} bufferSize - Folded buffer length
+   * @param {number} samplerate - Audio sample rate
+   * @param {number} bpm - Tempo to evaluate
+   * @returns {number} Offset in seconds
+   */
   _getBaseOffsetValue(onsets, wrappedOnsets, wrappedPos, windowArr, windowSize, bufferSize, samplerate, bpm) {
     const nOn = onsets.length;
     const intervalf = samplerate * 60.0 / bpm;
@@ -542,6 +699,12 @@ class BpmDetector {
     return offsetPos / samplerate;
   }
 
+  /**
+   * Computes a positive amplitude-slope envelope for offset refinement.
+   * @param {Float32Array} samples - Mono audio samples
+   * @param {Float64Array} out - Destination slope buffer
+   * @param {number} samplerate - Audio sample rate
+   */
   _fillSlopes(samples, out, samplerate) {
     const n = samples.length;
     out.fill(0);
@@ -566,6 +729,14 @@ class BpmDetector {
     }
   }
 
+  /**
+   * Chooses between an offset and its offbeat based on average slope strength.
+   * @param {Float64Array} slopes - Slope envelope
+   * @param {number} samplerate - Audio sample rate
+   * @param {number} offset - Candidate offset in seconds
+   * @param {number} bpm - Tempo in beats per minute
+   * @returns {number} Adjusted offset in seconds
+   */
   _adjustForOffbeats(slopes, samplerate, offset, bpm) {
     const n = slopes.length;
     const secondsPerBeat = 60.0 / bpm;
@@ -590,6 +761,14 @@ class BpmDetector {
   // --------------------------------------------------------------------------------------------
   // Polynomial fit (ported from ArrowVortex Core/Polyfit.h specialized version)
 
+  /**
+   * Fits a polynomial trend to coarse fitness samples.
+   * @param {number} degree - Polynomial degree
+   * @param {Float64Array} inValues - Fitness samples
+   * @param {number} numIntervals - Number of interval slots
+   * @param {number} offsetX - X offset for the first interval
+   * @returns {Float64Array} Polynomial coefficients
+   */
   _polyfitSpecial(degree, inValues, numIntervals, offsetX) {
     degree = degree + 1; // coefficients count
 
@@ -653,6 +832,13 @@ class BpmDetector {
     return coefs;
   }
 
+  /**
+   * Solves a dense linear system with Gaussian elimination and pivoting.
+   * @param {Array<Float64Array>} A - Coefficient matrix rows
+   * @param {Float64Array} b - Right-hand side vector
+   * @param {number} n - Matrix dimension
+   * @returns {Float64Array} Solution vector
+   */
   _solveLinearSystem(A, b, n) {
     // A: array of Float64Array rows (n x n), b: Float64Array(n)
     const M = [];

@@ -387,6 +387,10 @@ class DialogWindow extends Phaser.Sprite {
     this.updateButtonSelection();
   }
 
+  /**
+   * Decrements the selected button on the left.
+   * @returns {void}
+   */
   onLeftPressed() {
     if (!this.isActive) return;
     
@@ -395,6 +399,10 @@ class DialogWindow extends Phaser.Sprite {
     ENABLE_UI_SFX && Audio.play('ui_nav');
   }
 
+  /**
+   * Increments the selected button on the right.
+   * @returns {void}
+   */
   onRightPressed() {
     if (!this.isActive) return;
     
@@ -403,6 +411,10 @@ class DialogWindow extends Phaser.Sprite {
     ENABLE_UI_SFX && Audio.play('ui_nav');
   }
 
+  /**
+   * Scrolls text up when the text is scrollable.
+   * @returns {void}
+   */
   onUpPressed() {
     if (!this.isActive || !this.enableTextScroll) return;
     
@@ -412,6 +424,10 @@ class DialogWindow extends Phaser.Sprite {
     }
   }
 
+  /**
+   * Scrolls text down when the text is scrollable.
+   * @returns {void}
+   */
   onDownPressed() {
     if (!this.isActive || !this.enableTextScroll) return;
     
@@ -421,12 +437,20 @@ class DialogWindow extends Phaser.Sprite {
     }
   }
 
+  /**
+   * Confirms the selected button.
+   * @returns {void}
+   */
   onAPressed() {
     if (!this.isActive) return;
     
     this.confirm();
   }
 
+  /**
+   * Cancels the dialog.
+   * @returns {void}
+   */
   onBPressed() {
     if (!this.isActive) return;
     

@@ -261,6 +261,11 @@ class AddonManager {
     }
   }
   
+  /**
+   * Loads a text file from a URL via XMLHttpRequest.
+   * @param {string} url - URL of the text file to load
+   * @returns {Promise<string|null>} File content, or null on failure
+   */
   async loadTextFile(url) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -277,6 +282,11 @@ class AddonManager {
     });
   }
 
+  /**
+   * Reads a file as text using a FileReader.
+   * @param {Object} file - File object to read
+   * @returns {Promise<string>} File content
+   */
   async readFileContent(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();

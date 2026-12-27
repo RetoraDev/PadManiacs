@@ -130,6 +130,14 @@ class StepGenerator {
     return { placed, removed };
   }
 
+  /**
+   * Builds onset energy keyed by quantized beat.
+   * @param {Object} editor - Editor instance
+   * @param {number} startBeat - First beat in range
+   * @param {number} endBeat - Last beat in range
+   * @param {number} maxStep - Step size used for quantization
+   * @returns {Object} Map of quantized beat keys to onset strength
+   */
   static _buildOnsetEnergy(editor, startBeat, endBeat, maxStep) {
     const map = new Map();
     const onsetBeats = [];
@@ -157,6 +165,11 @@ class StepGenerator {
     return { map, onsetBeats };
   }
 
+  /**
+   * Downmixes an AudioBuffer to mono samples.
+   * @param {AudioBuffer} audioBuffer - Source audio buffer
+   * @returns {Float32Array} Mono samples
+   */
   static _mono(audioBuffer) {
     const chs = audioBuffer.numberOfChannels || 1;
     const len = audioBuffer.length;
@@ -180,6 +193,11 @@ class StepGenerator {
     return out;
   }
 
+  /**
+   * Builds a Hann window of the given size.
+   * @param {number} size - Window length in samples
+   * @returns {Float64Array} Window coefficients
+   */
   static _hann(size) {
     const w = new Float64Array(size);
     const t = (2 * Math.PI) / (size - 1);
@@ -187,6 +205,11 @@ class StepGenerator {
     return w;
   }
 
+  /**
+   * Performs an in-place radix-2 FFT on the real and imaginary arrays.
+   * @param {Float64Array} re - Real components (modified in place)
+   * @param {Float64Array} im - Imaginary components (modified in place)
+   */
   static _fft(re, im) {
     const n = re.length;
     for (let i = 1, j = 0; i < n; i++) {
@@ -219,6 +242,12 @@ class StepGenerator {
     }
   }
 
+  /**
+   * Detects onset positions using spectral flux and peak picking.
+   * @param {Float32Array} samples - Mono audio samples
+   * @param {number} samplerate - Sample rate of the audio
+   * @returns {Array<{pos:number, strength:number}>} Detected onsets
+   */
   static _findOnsets(samples, samplerate) {
     const n = samples.length;
     if (n < 2048) return [];
@@ -278,10 +307,27 @@ class StepGenerator {
     return out;
   }
 
+  /**
+   * Builds a stable lookup key for a quantized beat.
+   * @param {number} beat - Quantized beat value
+   * @returns {number} Integer key for the beat
+   */
   static _key(beat) {
     return Math.round(beat * 10000);
   }
 
+  /**
+   * Selects candidate beats from onsets, subdivision rules, or uniform grids.
+   * @param {Object} editor - Editor instance
+   * @param {number} startBeat - First beat in range
+   * @param {number} endBeat - Last beat in range
+   * @param {number} maxStep - Maximum step size
+   * @param {boolean} autoSnap - Whether to snap to subdivisions
+   * @param {number} rating - Difficulty rating (1-20)
+   * @param {string} style - Note style name
+   * @param {Object} onsetData - Onset energy and beat data
+   * @returns {Array<number>} Unique candidate beats
+   */
   static _selectCandidates(editor, startBeat, endBeat, maxStep, autoSnap, rating, style, onsetData) {
     const onsetEnergy = (onsetData && onsetData.map) ? onsetData.map : (onsetData instanceof Map ? onsetData : new Map());
     const onsetBeats = (onsetData && onsetData.onsetBeats) ? onsetData.onsetBeats : [];
@@ -366,12 +412,25 @@ class StepGenerator {
     return uniq;
   }
 
+  /**
+   * Aligns a step to a multiple of the maximum step.
+   * @param {number} step - Step value to align
+   * @param {number} maxStep - Maximum step size
+   * @returns {number} Aligned step value
+   */
   static _alignStep(step, maxStep) {
     // make step a multiple of maxStep
     const r = Math.round(step / maxStep);
     return Math.max(maxStep, r * maxStep);
   }
 
+  /**
+   * Quantizes an onset beat to the simplest subdivision that stays close.
+   * @param {number} beat - Onset beat value
+   * @param {Array<number>} allowed - Candidate step sizes
+   * @param {number} maxStep - Maximum step size
+   * @returns {number} Quantized beat value
+   */
   static _quantizeOnset(beat, allowed, maxStep) {
     const minStepBeat = Math.round(beat / maxStep) * maxStep;
     let minErr = Math.abs(minStepBeat - beat);
@@ -389,6 +448,14 @@ class StepGenerator {
     return minStepBeat;
   }
 
+  /**
+   * Computes a minimum spacing between generated steps based on rating and style.
+   * @param {number} rating - Difficulty rating (1-20)
+   * @param {string} style - Note style name
+   * @param {number} maxStep - Maximum step size
+   * @param {number} density - Approximate notes per beat
+   * @returns {number} Minimum gap in beats
+   */
   static _minGapFor(rating, style, maxStep, density) {
     const d = Math.max(density || 1, 0.25);
     let gap = Math.max(maxStep, (1 / d) * 0.65);
@@ -406,6 +473,13 @@ class StepGenerator {
     return gap;
   }
 
+  /**
+   * Filters onset beats that fall within the given range.
+   * @param {Array<{beat:number, strength:number}>} onsetBeats - Onset list
+   * @param {number} start - Inclusive start beat
+   * @param {number} end - Exclusive end beat
+   * @returns {Array<{beat:number, strength:number}>} In-range onsets
+   */
   static _getOnsetsInRange(onsetBeats, start, end) {
     if (!onsetBeats || !onsetBeats.length) return [];
     const out = [];
@@ -416,6 +490,14 @@ class StepGenerator {
     return out;
   }
 
+  /**
+   * Scores how well a beat aligns with nearby onsets.
+   * @param {number} beat - Candidate beat value
+   * @param {Array<{beat:number, strength:number}>} onsetBeats - Onset list
+   * @param {number} gridStep - Step size of the candidate grid
+   * @param {number} maxStep - Maximum step size
+   * @returns {number} Alignment score
+   */
   static _scoreGridPoint(beat, onsetBeats, gridStep, maxStep) {
     if (!onsetBeats || !onsetBeats.length) return 0;
     const tol = Math.max(maxStep * 0.51, (gridStep || maxStep) * 0.3);
@@ -430,6 +512,12 @@ class StepGenerator {
     return score;
   }
 
+  /**
+   * Estimates a density target (notes per beat) from rating and style.
+   * @param {number} rating - Difficulty rating (1-20)
+   * @param {string} style - Note style name
+   * @returns {number} Density value
+   */
   static _densityFor(rating, style) {
     // approximate notes per beat (conservative: 8 ~ Hard, 13 ~ Challenge)
     let base;
@@ -447,6 +535,12 @@ class StepGenerator {
     return Math.max(0.25, Math.min(7, base));
   }
 
+  /**
+   * Picks a subdivision step appropriate for the rating.
+   * @param {number} rating - Difficulty rating (1-20)
+   * @param {Array<number>} allowed - Candidate step sizes
+   * @returns {number} Selected step value
+   */
   static _subdivForRating(rating, allowed) {
     // pick from allowed (sorted desc = larger step) based on rating
     if (rating <= 3) return allowed[0] || 1;
@@ -456,6 +550,16 @@ class StepGenerator {
     return allowed[allowed.length-1];
   }
 
+  /**
+   * Chooses the best subdivision for a segment based on onset alignment.
+   * @param {Array<{beat:number, strength:number}>} segOnsets - Onset list for the segment
+   * @param {number} segStart - Segment start beat
+   * @param {number} segEnd - Segment end beat
+   * @param {number} maxStep - Maximum step size
+   * @param {Array<number>} allowed - Candidate step sizes
+   * @param {number} rating - Difficulty rating (1-20)
+   * @returns {number} Selected step value
+   */
   static _subdivForSegment(segOnsets, segStart, segEnd, maxStep, allowed, rating) {
     // compare alignment of actual onsets against candidate subdivisions
     let best = this._subdivForRating(rating, allowed);
@@ -488,6 +592,14 @@ class StepGenerator {
     return best;
   }
 
+  /**
+   * Places generated notes into the note array.
+   * @param {Object} editor - Editor instance
+   * @param {Array<Object>} notesArr - Note array to update
+   * @param {Array<number>} candidates - Candidate beats to place
+   * @param {Object} opt - Placement options (rating, style, allowJumps, endBeat, overwriteOnly)
+   * @returns {number} Number of placed notes
+   */
   static _placeNotes(editor, notesArr, candidates, opt) {
     const { rating, style, allowJumps, endBeat, overwriteOnly } = opt;
     let placed = 0;
@@ -512,6 +624,13 @@ class StepGenerator {
     return placed;
   }
 
+  /**
+   * Computes the chance of creating a jump note for the given rating and style.
+   * @param {number} rating - Difficulty rating (1-20)
+   * @param {string} style - Note style name
+   * @param {boolean} allowJumps - Whether jumps are allowed
+   * @returns {number} Jump probability between 0 and 1
+   */
   static _jumpProb(rating, style, allowJumps) {
     if (!allowJumps) return 0;
     let p = Math.max(0, (rating - 5) * 0.02);
@@ -524,6 +643,13 @@ class StepGenerator {
     return Math.max(0, Math.min(0.35, p));
   }
 
+  /**
+   * Picks columns for a note or jump based on style and recent columns.
+   * @param {Array<number>} lastCols - Recently used column indices
+   * @param {string} style - Note style name
+   * @param {number} count - Number of columns to pick (1 or 2)
+   * @returns {Array<number>} Selected column indices
+   */
   static _pickColumn(lastCols, style, count) {
     const all = [0,1,2,3];
     let pool = all.slice();
@@ -547,6 +673,14 @@ class StepGenerator {
     return [pool[Math.floor(Math.random() * pool.length)]];
   }
 
+  /**
+   * Inserts or replaces a note in the note array.
+   * @param {Object} editor - Editor instance
+   * @param {Array<Object>} notesArr - Note array to update
+   * @param {Object} spec - Note specification (beat and column)
+   * @param {boolean} overwriteOnly - When true, only overwrite existing notes
+   * @returns {boolean} True when the note was inserted
+   */
   static _insertNote(editor, notesArr, spec, overwriteOnly) {
     const beat = spec.beat;
     const column = spec.column;

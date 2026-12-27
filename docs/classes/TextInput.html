@@ -57,6 +57,7 @@
     [ receiveInput | (key, input) | Handles an incoming key event, inserting glyphs or running actions. ]
     [ insertCharacter | (input) | Inserts a validated character at the cursor position. ]
     [ erase | () | Erases the character just before the cursor position. ]
+    [ clear | () | Clears the input text and resets the cursor. ]
     [ moveCursor | (dir) | Moves the cursor in the given direction across lines and wraps. ]
     [ getMaxCharsPerLine | () | Returns the number of characters that fit on one input line. ]
     [ isAtMaxLength | () | Returns whether the text has reached its maximum length. ]

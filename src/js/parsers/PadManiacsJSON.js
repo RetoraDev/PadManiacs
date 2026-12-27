@@ -14,16 +14,25 @@
  * beat positions.
  */
 class PadManiacsJSON {
-  // TODO: Document this entire class
-  
+  /** @type {number} Current sidecar format version */
   static VERSION = 1;
   
+  /** @returns {string} Sidecar filename used for PadManiacs metadata */
   static get FILENAME() { return "padmaniacs.json"; }
 
+  /**
+   * Creates an empty sidecar data object.
+   * @returns {Object} Empty sidecar object with version and empty markers array
+   */
   static createEmpty() {
     return { version: PadManiacsJSON.VERSION, markers: [] };
   }
 
+  /**
+   * Parses sidecar content from JSON text or an already parsed object.
+   * @param {string|Object} content - JSON text or data object to parse
+   * @returns {Object} Normalized sidecar data with numeric beat markers
+   */
   static parse(content) {
     if (!content) return this.createEmpty();
     try {
@@ -45,6 +54,11 @@ class PadManiacsJSON {
     }
   }
 
+  /**
+   * Serializes sidecar data to formatted JSON text.
+   * @param {Object} data - Sidecar data to serialize
+   * @returns {string} Pretty-printed JSON string
+   */
   static stringify(data) {
     const out = data && typeof data === "object" ? data : this.createEmpty();
     if (!Array.isArray(out.markers)) out.markers = [];
@@ -52,6 +66,12 @@ class PadManiacsJSON {
     return JSON.stringify(out, null, 2);
   }
 
+  /**
+   * Loads padmaniacs.json from a directory entry when present.
+   * @param {Object} fileSystem - File system helper with listFiles/getFile/readFileContent
+   * @param {Object} dirEntry - Directory entry to search
+   * @returns {Promise<Object>} Parsed sidecar data, or empty data when missing/unreadable
+   */
   static async loadFromDirectory(fileSystem, dirEntry) {
     try {
       const files = await fileSystem.listFiles(dirEntry);
@@ -65,6 +85,13 @@ class PadManiacsJSON {
     }
   }
 
+  /**
+   * Writes sidecar data as padmaniacs.json into a directory.
+   * @param {Object} fileSystem - File system helper with saveFile
+   * @param {Object} dirEntry - Destination directory entry
+   * @param {Object} data - Sidecar data to save
+   * @returns {Promise<boolean>} True when saved successfully
+   */
   static async saveToDirectory(fileSystem, dirEntry, data) {
     try {
       const content = this.stringify(data);
@@ -76,6 +103,11 @@ class PadManiacsJSON {
     }
   }
 
+  /**
+   * Loads sidecar data from a file map keyed by filename.
+   * @param {Object} files - File map containing an optional padmaniacs.json entry
+   * @returns {Promise<Object>} Parsed sidecar data, or empty data when missing/unreadable
+   */
   static async loadFromFileMap(files) {
     if (!files) return this.createEmpty();
     try {
@@ -92,6 +124,11 @@ class PadManiacsJSON {
     }
   }
 
+  /**
+   * Loads sidecar data from a JSZip archive.
+   * @param {Object} zipContent - JSZip archive to search
+   * @returns {Promise<Object>} Parsed sidecar data, or empty data when missing/unreadable
+   */
   static async loadFromZip(zipContent) {
     try {
       let entry = zipContent.file(this.FILENAME);

@@ -29,6 +29,12 @@
     [ Property | Type | Description ]
     [ windows | Array | Stack of managed Window objects ]
     [ focusedWindow | Window | Window that currently receives navigation input ]
+    [ gamepad | Object | Gamepad instance used for navigation ]
+    [ firstPressTime | ?number | Timestamp of the first press used for cooldown timing ]
+    [ lastPress | number | Timestamp of the last processed press ]
+    [ previousMousePosition | object | Previous mouse position snapshot ]
+    [ previousMouseTarget | object|null | Previous mouse target ]
+    [ mouseTarget | object|null | Current mouse target under the window ]
     [/table]
 
 

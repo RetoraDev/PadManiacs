@@ -24,6 +24,11 @@
  * }
  */
 class CordovaFileSystem {
+  /**
+   * Resolves a directory path using the Cordova file plugin.
+   * @param {string} path - Directory path relative to the platform storage root
+   * @returns {Promise<Object>} Resolves with the Cordova directory entry
+   */
   getDirectory(path) {
     return new Promise((resolve, reject) => {
       let rootDir = LocalFileSystem.PERSISTENT;

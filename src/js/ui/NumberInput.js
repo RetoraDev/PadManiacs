@@ -74,12 +74,20 @@ class NumberInput extends TextInput {
     this.decimals = config.decimals;
     /** @type {number} Minimum granularity for value changes */
     this.step = baseStep;
+    /** @type {number} Number of decimal places implied by the step */
     this.stepPrecision = this._countDecimals(baseStep, config.decimals);
 
+    /** @type {number} Current cursor position within the text */
     this.currentIndex = this.text.length;
     this.updateCursor();
   }
 
+  /**
+   * Computes how many decimal places the step implies.
+   * @param {number} step - Step value
+   * @param {number} decimals - Configured decimal count
+   * @returns {number} Maximum implied decimal count
+   */
   _countDecimals(step, decimals) {
     let d = decimals || 0;
     const s = String(step);
@@ -92,6 +100,11 @@ class NumberInput extends TextInput {
     return d;
   }
 
+  /**
+   * Formats a number using the configured decimal count.
+   * @param {number} value - Numeric value to format
+   * @returns {string} Formatted text
+   */
   formatValue(value) {
     if (this.decimals > 0) {
       let text = value.toFixed(this.decimals).replace(/0+$/, '').replace(/\.$/, '');
@@ -101,6 +114,12 @@ class NumberInput extends TextInput {
     return Math.round(value).toString();
   }
 
+  /**
+   * Formats a number with a fixed decimal count.
+   * @param {number} value - Numeric value to format
+   * @param {number} decimals - Decimal count to use
+   * @returns {string} Formatted text
+   */
   formatWithDecimals(value, decimals) {
     const d = Math.max(0, Math.min(12, decimals));
     let text = value.toFixed(d);
@@ -108,6 +127,11 @@ class NumberInput extends TextInput {
     return text;
   }
 
+  /**
+   * Snaps a numeric value to the nearest multiple of the configured step.
+   * @param {number} value - Value to snap
+   * @returns {number} Snapped value
+   */
   snapToStep(value) {
     if (!isFinite(value)) return this.min;
     const step = this.step || 1;
@@ -129,6 +153,10 @@ class NumberInput extends TextInput {
     return Math.min(this.max, Math.max(this.min, value));
   }
 
+  /**
+   * Returns the index of the first digit in the current text.
+   * @returns {number} First digit index, or 0 if none
+   */
   getFirstDigitIndex() {
     for (let i = 0; i < this.text.length; i++) {
       if (/[0-9]/.test(this.text[i])) return i;
@@ -136,6 +164,10 @@ class NumberInput extends TextInput {
     return 0;
   }
 
+  /**
+   * Returns the index of the last digit in the current text.
+   * @returns {number} Last digit index, or 0 if none
+   */
   getLastDigitIndex() {
     for (let i = this.text.length - 1; i >= 0; i--) {
       if (/[0-9]/.test(this.text[i])) return i;
@@ -143,10 +175,20 @@ class NumberInput extends TextInput {
     return 0;
   }
 
+  /**
+   * Clamps the cursor index to the current text length.
+   * @returns {void}
+   */
   clampCursor() {
     this.currentIndex = Math.max(0, Math.min(this.currentIndex, this.text.length));
   }
 
+  /**
+   * Returns the decimal exponent of the digit at the given index.
+   * @param {number} index - Index of the digit to inspect
+   * @param {string} [text] - Text to inspect, defaults to the current text
+   * @returns {number|null} Exponent for the digit, or null when invalid
+   */
   getExponentAt(index, text) {
     const t = text || this.text;
     if (index == null || index < 0 || index >= t.length || !/[0-9]/.test(t[index])) return null;
@@ -159,6 +201,12 @@ class NumberInput extends TextInput {
     return null;
   }
 
+  /**
+   * Returns the index of the digit at the given decimal exponent.
+   * @param {number} exp - Exponent to look up
+   * @param {string} [text] - Text to inspect, defaults to the current text
+   * @returns {number|null} Digit index, or null when invalid
+   */
   getIndexForExponent(exp, text) {
     const t = text || this.text;
     if (exp == null) return null;
@@ -174,6 +222,12 @@ class NumberInput extends TextInput {
     return null;
   }
 
+  /**
+   * Finds the digit index whose exponent is closest to the given exponent.
+   * @param {number} exp - Target exponent
+   * @param {string} [text] - Text to inspect, defaults to the current text
+   * @returns {number|null} Closest digit index, or the last digit index
+   */
   getNearestIndexForExponent(exp, text) {
     const t = text || this.text;
     let best = null;
@@ -221,6 +275,11 @@ class NumberInput extends TextInput {
     this.updateCursor();
   }
 
+  /**
+   * Inserts a character at the cursor, handling decimal point placement.
+   * @param {string} input - Character to insert
+   * @returns {void}
+   */
   insertCharacter(input) {
     if (input === '.') {
       const moved = this.moveDecimalPoint();
@@ -241,10 +300,19 @@ class NumberInput extends TextInput {
     this.afterEdit();
   }
 
+  /**
+   * Determines whether the current text represents absolute zero.
+   * @returns {boolean} True when the text is just a zero or -0
+   */
   isAbsoluteZero() {
     return this.text.length > 0 && parseFloat(this.text) === 0 && !/[1-9]/.test(this.text);
   }
 
+  /**
+   * Inserts a digit at the cursor position.
+   * @param {string} digit - Digit to insert
+   * @returns {void}
+   */
   insertDigit(digit) {
     this.clampCursor();
     if (digit !== '0' && this.isAbsoluteZero()) {
@@ -267,6 +335,10 @@ class NumberInput extends TextInput {
     this.afterEdit();
   }
 
+  /**
+   * Inserts or moves a decimal point in the current text.
+   * @returns {boolean} True when the text was modified
+   */
   moveDecimalPoint() {
     if (this.decimals <= 0) return false;
     const cursor = Math.max(0, Math.min(this.currentIndex, this.text.length));
@@ -291,6 +363,10 @@ class NumberInput extends TextInput {
     return true;
   }
 
+  /**
+   * Erases the character at the cursor or clears the text if empty.
+   * @returns {void}
+   */
   erase() {
     if (this.text.length === 0) return;
     if (this.currentIndex >= this.text.length) {
@@ -307,6 +383,10 @@ class NumberInput extends TextInput {
     this.afterEdit();
   }
 
+  /**
+   * Removes redundant leading zeros from the current text.
+   * @returns {void}
+   */
   trimLeadingZeros() {
     const signLen = this.text[0] === '-' ? 1 : 0;
     const dot = this.text.indexOf('.');
@@ -334,6 +414,10 @@ class NumberInput extends TextInput {
     }
   }
 
+  /**
+   * Removes decimal digits beyond the configured decimal count.
+   * @returns {void}
+   */
   trimExcessDecimals() {
     if (this.decimals <= 0) {
       const dot = this.text.indexOf('.');
@@ -352,6 +436,10 @@ class NumberInput extends TextInput {
     }
   }
 
+  /**
+   * Normalizes the text after an edit by trimming zeros/decimals and clamping the cursor.
+   * @returns {void}
+   */
   afterEdit() {
     this.trimLeadingZeros();
     this.trimExcessDecimals();
@@ -364,11 +452,20 @@ class NumberInput extends TextInput {
     this.updateCursor();
   }
 
+  /**
+   * Scales the current value by the given factor and updates the text.
+   * @param {number} factor - Scale factor
+   * @returns {void}
+   */
   scaleValue(factor) {
     const anchor = this.currentIndex < this.text.length && /[0-9]/.test(this.text[this.currentIndex]) ? this.currentIndex : null;
     this.setValue(this.getNumericValue() * factor, anchor);
   }
 
+  /**
+   * Finds the digit index near the cursor to adjust.
+   * @returns {number} Adjustable digit index, or -1 when none
+   */
   findAdjustDigitIndex() {
     const t = this.text;
     for (let i = this.currentIndex; i < t.length; i++) {
@@ -380,6 +477,11 @@ class NumberInput extends TextInput {
     return -1;
   }
 
+  /**
+   * Adjusts the value at the cursor's digit by one step in the given direction.
+   * @param {number} direction - +1 to increase, -1 to decrease
+   * @returns {void}
+   */
   adjustAtCursor(direction) {
     this.clampCursor();
     const idx = this.findAdjustDigitIndex();
@@ -493,6 +595,10 @@ class NumberInput extends TextInput {
     this.updateCursor();
   }
 
+  /**
+   * Clears the input and sets the value to the minimum.
+   * @returns {void}
+   */
   clear() {
     this.setValue(this.min, null);
   }

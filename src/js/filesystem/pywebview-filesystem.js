@@ -24,6 +24,10 @@ class PyWebViewDirectoryEntry {
     this.nativeURL = this.fullPath;
   }
 
+  /**
+   * Creates a Cordova-style directory reader backed by the pywebview bridge.
+   * @returns {Object} Reader with readEntries(successCallback, errorCallback)
+   */
   createReader() {
     const api = this.filesystem.api;
     const dirPath = this.fullPath;
@@ -50,6 +54,14 @@ class PyWebViewDirectoryEntry {
     };
   }
 
+  /**
+   * Resolves or creates a child directory entry through the bridge.
+   * @param {string} path - Child directory path relative to this directory
+   * @param {Object} [options] - Cordova-style options
+   * @param {boolean} [options.create=false] - Create the directory when missing
+   * @param {Function} successCallback - Called with the directory entry
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   getDirectory(path, options, successCallback, errorCallback) {
     const api = this.filesystem.api;
     const fs = this.filesystem;
@@ -79,6 +91,14 @@ class PyWebViewDirectoryEntry {
     })();
   }
 
+  /**
+   * Resolves or creates a child file entry through the bridge.
+   * @param {string} path - Child file path relative to this directory
+   * @param {Object} [options] - Cordova-style options
+   * @param {boolean} [options.create=false] - Create the file when missing
+   * @param {Function} successCallback - Called with the file entry
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   getFile(path, options, successCallback, errorCallback) {
     const api = this.filesystem.api;
     const fs = this.filesystem;
@@ -106,6 +126,11 @@ class PyWebViewDirectoryEntry {
     })();
   }
 
+  /**
+   * Recursively removes this directory and all of its contents.
+   * @param {Function} successCallback - Called when removal completes
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   removeRecursively(successCallback, errorCallback) {
     const api = this.filesystem.api;
     (async () => {
@@ -142,6 +167,11 @@ class PyWebViewFileEntry {
     this.nativeURL = this.fullPath;
   }
 
+  /**
+   * Creates a Cordova-style writer for this file.
+   * @param {Function} successCallback - Called with a writer exposing write(data, onDone, onError)
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   createWriter(successCallback, errorCallback) {
     const api = this.filesystem.api;
     const filePath = this.fullPath;
@@ -178,6 +208,11 @@ class PyWebViewFileEntry {
     }
   }
 
+  /**
+   * Builds a Cordova-style file descriptor with metadata and URL helpers.
+   * @param {Function} successCallback - Called with the file descriptor object
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   file(successCallback, errorCallback) {
     (async () => {
       try {
@@ -256,6 +291,13 @@ class PyWebViewFileSystem {
     return PyWebViewFileSystem.joinNativeUrl(base, path, isDirectory);
   }
 
+  /**
+   * Joins a native data base URL with a bridge-relative path.
+   * @param {string} base - Base file URL ending with a slash
+   * @param {string} path - Path relative to the data directory
+   * @param {boolean} [isDirectory=false] - Whether to append a trailing slash
+   * @returns {string} Absolute native URL
+   */
   static joinNativeUrl(base, path, isDirectory = false) {
     if (!base) return PyWebViewFileSystem.normalizePath(path, isDirectory);
     const clean = PyWebViewFileSystem.normalizePath(path, false);
@@ -264,6 +306,12 @@ class PyWebViewFileSystem {
     return base + encoded + suffix;
   }
 
+  /**
+   * Normalizes a bridge-relative path to forward slashes.
+   * @param {string} path - Path to normalize
+   * @param {boolean} [isDirectory=false] - Whether to keep a trailing slash
+   * @returns {string} Normalized relative path
+   */
   static normalizePath(path, isDirectory = false) {
     let p = String(path == null ? '' : path).replace(/\\/g, '/');
     p = p.replace(/^\/+/, '');
@@ -277,6 +325,13 @@ class PyWebViewFileSystem {
     return p;
   }
 
+  /**
+   * Joins a base directory with a child path.
+   * @param {string} base - Base directory path
+   * @param {string} child - Child path segment
+   * @param {boolean} [childIsDirectory=false] - Whether the child is a directory
+   * @returns {string} Normalized joined path
+   */
   static join(base, child, childIsDirectory = false) {
     const b = PyWebViewFileSystem.normalizePath(base, true);
     let c = String(child == null ? '' : child).replace(/\\/g, '/').replace(/^\/+/, '');
@@ -285,12 +340,22 @@ class PyWebViewFileSystem {
     return PyWebViewFileSystem.normalizePath(joined, childIsDirectory);
   }
 
+  /**
+   * Returns the parent directory of a bridge-relative path.
+   * @param {string} path - Path whose parent is requested
+   * @returns {string} Parent path, or an empty string at the root
+   */
   static parentPath(path) {
     const p = PyWebViewFileSystem.normalizePath(path, false);
     const idx = p.lastIndexOf('/');
     return idx === -1 ? '' : p.slice(0, idx + 1);
   }
 
+  /**
+   * Encodes a Blob as base64 text.
+   * @param {Blob} blob - Blob to encode
+   * @returns {Promise<string>} Base64 representation
+   */
   static async blobToBase64(blob) {
     if (typeof blob.arrayBuffer === 'function') {
       const ab = await blob.arrayBuffer();
@@ -307,6 +372,11 @@ class PyWebViewFileSystem {
     });
   }
 
+  /**
+   * Encodes an ArrayBuffer or typed array as base64 text.
+   * @param {ArrayBuffer|Uint8Array} buffer - Binary data to encode
+   * @returns {string} Base64 representation
+   */
   static arrayBufferToBase64(buffer) {
     const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
     let binary = '';
@@ -318,6 +388,13 @@ class PyWebViewFileSystem {
     return btoa(binary);
   }
 
+  /**
+   * Writes text or binary data through the pywebview bridge.
+   * @param {Object} api - pywebview bridge API object
+   * @param {string} filePath - Destination path relative to the data directory
+   * @param {*} data - Data to write (text, Blob, ArrayBuffer, typed array, object)
+   * @returns {Promise<void>} Resolves when the write completes
+   */
   static async writeData(api, filePath, data) {
     const path = PyWebViewFileSystem.normalizePath(filePath, false);
     if (data == null) {
@@ -361,10 +438,19 @@ class PyWebViewFileSystem {
     await Promise.resolve(api.fs_write_text(path, String(data)));
   }
 
+  /**
+   * Returns the adapter base path.
+   * @returns {string} Base path
+   */
   getBasePath() {
     return this.basePath;
   }
 
+  /**
+   * Resolves or creates a directory through the pywebview bridge.
+   * @param {string} path - Directory path relative to the data directory
+   * @returns {Promise<PyWebViewDirectoryEntry>} Directory entry
+   */
   async getDirectory(path) {
     const dirPath = PyWebViewFileSystem.normalizePath(path, true);
     try {
@@ -381,6 +467,11 @@ class PyWebViewFileSystem {
     }
   }
 
+  /**
+   * Lists immediate child directories within a directory entry.
+   * @param {PyWebViewDirectoryEntry} dirEntry - Directory entry to inspect
+   * @returns {Promise<Array>} Child directory entries
+   */
   listDirectories(dirEntry) {
     return new Promise((resolve, reject) => {
       dirEntry.createReader().readEntries(
@@ -390,6 +481,11 @@ class PyWebViewFileSystem {
     });
   }
 
+  /**
+   * Recursively lists all descendant directories under a starting entry.
+   * @param {PyWebViewDirectoryEntry} startDir - Root directory entry
+   * @returns {Promise<Array>} All descendant directory entries
+   */
   async listAllDirectories(startDir) {
     const dirs = [];
     const queue = [startDir];
@@ -406,6 +502,11 @@ class PyWebViewFileSystem {
     return dirs;
   }
 
+  /**
+   * Lists immediate child files within a directory entry.
+   * @param {PyWebViewDirectoryEntry} dirEntry - Directory entry to inspect
+   * @returns {Promise<Array>} Child file entries
+   */
   listFiles(dirEntry) {
     return new Promise((resolve, reject) => {
       dirEntry.createReader().readEntries(
@@ -415,12 +516,22 @@ class PyWebViewFileSystem {
     });
   }
 
+  /**
+   * Retrieves the file object from a file entry.
+   * @param {PyWebViewFileEntry} fileEntry - File entry to resolve
+   * @returns {Promise<Object>} File descriptor object
+   */
   getFile(fileEntry) {
     return new Promise((resolve, reject) => {
       fileEntry.file(file => resolve(file), err => reject(err));
     });
   }
 
+  /**
+   * Reads a file as text through the bridge.
+   * @param {File|Object} file - File object to read
+   * @returns {Promise<string>} Text content
+   */
   async readFileContent(file) {
     if (file && file._path) {
       return await Promise.resolve(this.api.fs_read_text(file._path, 'utf-8'));
@@ -433,6 +544,11 @@ class PyWebViewFileSystem {
     });
   }
 
+  /**
+   * Reads a file as an ArrayBuffer through the bridge.
+   * @param {File|Object} file - File object to read
+   * @returns {Promise<ArrayBuffer>} Binary content
+   */
   async readFileAsArrayBuffer(file) {
     if (file && file._path) {
       const b64 = await Promise.resolve(this.api.fs_read_binary(file._path));
@@ -449,6 +565,13 @@ class PyWebViewFileSystem {
     });
   }
 
+  /**
+   * Saves data to a file, creating it when needed.
+   * @param {PyWebViewDirectoryEntry} dirEntry - Parent directory entry
+   * @param {string|Blob|ArrayBuffer} fileData - Data to write
+   * @param {string} fileName - Destination file name
+   * @returns {Promise<PyWebViewFileEntry>} File entry once saved
+   */
   saveFile(dirEntry, fileData, fileName) {
     return new Promise((resolve, reject) => {
       dirEntry.getFile(fileName, { create: true, exclusive: false },
@@ -465,6 +588,12 @@ class PyWebViewFileSystem {
     });
   }
 
+  /**
+   * Creates an empty file or opens an existing one.
+   * @param {PyWebViewDirectoryEntry} dirEntry - Parent directory entry
+   * @param {string} fileName - File name to create
+   * @returns {Promise<PyWebViewFileEntry>} File entry
+   */
   createEmptyFile(dirEntry, fileName, isAppend) {
     return new Promise((resolve, reject) => {
       dirEntry.getFile(fileName, { create: true, exclusive: false },
@@ -474,6 +603,13 @@ class PyWebViewFileSystem {
     });
   }
 
+  /**
+   * Writes data to an existing file entry.
+   * @param {PyWebViewFileEntry} fileEntry - File entry to write to
+   * @param {string|Blob|ArrayBuffer} dataObj - Data to write
+   * @param {boolean} [isAppend=false] - Whether to append instead of overwrite
+   * @returns {Promise<void>} Resolves when the write completes
+   */
   async writeFile(fileEntry, dataObj, isAppend) {
     // Bridge write is overwrite; append not natively supported by bridge v1.
     if (isAppend) {
@@ -489,11 +625,22 @@ class PyWebViewFileSystem {
     await PyWebViewFileSystem.writeData(this.api, fileEntry.fullPath, dataObj);
   }
 
+  /**
+   * Deletes a file from the filesystem.
+   * @param {PyWebViewFileEntry} fileEntry - File entry to remove
+   * @returns {Promise<boolean>} Resolves true once the file is removed
+   */
   async deleteFile(fileEntry) {
     await Promise.resolve(this.api.fs_remove(fileEntry.fullPath, false));
     return true;
   }
 
+  /**
+   * Creates a subdirectory inside a parent directory.
+   * @param {PyWebViewDirectoryEntry} rootDirEntry - Parent directory entry
+   * @param {string} dirName - Name of the subdirectory to create
+   * @returns {Promise<PyWebViewDirectoryEntry>} New directory entry
+   */
   createDirectory(rootDirEntry, dirName) {
     return new Promise((resolve, reject) => {
       rootDirEntry.getDirectory(dirName, { create: true },

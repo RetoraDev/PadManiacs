@@ -23,6 +23,33 @@
     * Sandboxed to server data/ directory
     [/list]
 
+    [heading: "Methods"]
+    [table header]
+    [ Method | Parameters | Description ]
+    [ getApiBase | () | Resolves the base URL of the localhost filesystem bridge. ]
+    [ getDataOrigin | () | Resolves the origin used to build file URLs for data directory assets. ]
+    [ toDataUrl | (path, isDirectory=false) | Converts a bridge-relative path into a browsable data URL. ]
+    [ _call | (endpoint, payload={}) | Calls a filesystem endpoint on the localhost bridge. ]
+    [ normalizePath | (path, isDirectory=false) | Normalizes a bridge-relative path to forward slashes. ]
+    [ join | (base, child, childIsDirectory=false) | Joins a base directory with a child path. ]
+    [ parentPath | (path) | Returns the parent directory of a bridge-relative path. ]
+    [ arrayBufferToBase64 | (buffer) | Encodes an ArrayBuffer or typed array as base64 text. ]
+    [ getBasePath | () | Returns the adapter base path. ]
+    [ getDirectory | (path) | Resolves or creates a directory through the bridge. ]
+    [ listDirectories | (dirEntry) | Lists immediate child directories within a directory entry. ]
+    [ listAllDirectories | (startDir) | Recursively lists all descendant directories under a starting entry. ]
+    [ listFiles | (dirEntry) | Lists immediate child files within a directory entry. ]
+    [ getFile | (fileEntry) | Retrieves the file object from a file entry. ]
+    [ readFileContent | (file) | Reads a file as text through the bridge. ]
+    [ readFileAsArrayBuffer | (file) | Reads a file as an ArrayBuffer through the bridge. ]
+    [ saveFile | (dirEntry, fileData, fileName) | Saves data to a file, creating it when needed. ]
+    [ createEmptyFile | (dirEntry, fileName) | Creates an empty file or opens an existing one. ]
+    [ writeFile | (fileEntry, dataObj, isAppend=false) | Writes data to an existing file entry. ]
+    [ deleteFile | (fileEntry) | Deletes a file from the filesystem. ]
+    [ createDirectory | (rootDirEntry, dirName) | Creates a subdirectory inside a parent directory. ]
+    [/table]
+
+
     [footer: "&copy; Retora 2026"]
 </body>
 </html>
