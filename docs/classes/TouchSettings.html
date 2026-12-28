@@ -14,7 +14,14 @@
     <p>On-screen touch controls settings screen</p>
 
     [heading: "Description"]
-    <p>On-screen touch controls settings screen</p>
+    <p>The on-screen touch controls settings screen. It lets the player tune the touch gamepad and rhythm pad scale and opacity, adjust the vertical game position, and control whether the rhythm pad is visible in landscape orientation. Each change is persisted immediately and applied to the document CSS variables so the layout updates live.</p>
+
+    [heading: "Key Features"]
+    [list]
+    * Range sliders for touch gamepad and rhythm pad size and opacity
+    * Toggle for showing the rhythm pad in landscape
+    * Changes are saved and applied live through CSS custom properties
+    [/list]
 
     [heading: "Properties"]
     [table header]
@@ -37,6 +44,12 @@
     [ showMenu | () | Builds the settings window with every AVI decoding option. ]
     [/table]
 
+
+    [heading: "Example Usage (Modding)"]
+    [codeblock javascript]
+// Open the touch settings screen and return to Settings on back.
+game.state.start("TouchSettings", true, false, "Settings");
+    [/codeblock]
 
     [footer: "&copy; Retora 2026"]
 </body>

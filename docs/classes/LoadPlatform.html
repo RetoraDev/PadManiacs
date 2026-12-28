@@ -16,6 +16,15 @@
     [heading: "Description"]
     <p>A conditional startup state that runs before any external storage is accessed. When the game is running inside a Cordova environment the Cordova script is injected and the filesystem is created once the device is ready; on NW.js it creates the required directory structure; on other platforms it builds the folder structure immediately.</p>
 
+    [heading: "Properties"]
+    [table header]
+    [ Property | Type | Description ]
+    [ progressText | ProgressText | Bilingual progress text shown during startup. ]
+    [ loadingDots | LoadingDots | Animated loading indicator dots. ]
+    [ fileSystemTools | FileSystemTools | Platform filesystem helper. ]
+    [/table]
+
+
     [heading: "Methods"]
     [table header]
     [ Method | Parameters | Description ]

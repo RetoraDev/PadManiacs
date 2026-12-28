@@ -174,6 +174,7 @@ class AchievementsMenu {
       this.showingUnlocked = !this.showingUnlocked;
       this.updateAchievementsList();
     }
+    /** @type {boolean} Previous Select button state used for edge detection. */
     this.lastSelect = gamepad.pressed.select;
   }
 }

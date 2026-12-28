@@ -4,9 +4,17 @@
  * @summary On-screen touch controls settings screen
  * @constructor
  * @features
- * 
+ * Range sliders for touch gamepad and rhythm pad size and opacity
+ * Toggle for showing the rhythm pad in landscape
+ * Changes are saved and applied live through CSS custom properties
  * @description
- * 
+ * The on-screen touch controls settings screen. It lets the player tune the touch gamepad
+ * and rhythm pad scale and opacity, adjust the vertical game position, and control whether
+ * the rhythm pad is visible in landscape orientation. Each change is persisted immediately
+ * and applied to the document CSS variables so the layout updates live.
+ * @example
+ * // Open the touch settings screen and return to Settings on back.
+ * game.state.start("TouchSettings", true, false, "Settings");
  */
 class TouchSettings {
   /**

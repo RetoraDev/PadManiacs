@@ -25,19 +25,29 @@ class SongStats {
   init(song, returnState, returnParams = {}) {
     /** @type {Object} The song being inspected */
     this.song = song;
+    /** @type {string|null} Playlist key associated with the song */
     this.playlistKey = this.song.playlistKey || null;
     /** @type {string} Name of the state to return to */
     this.returnState = returnState;
+    /** @type {Array|Object} Parameters forwarded when returning to returnState */
     this.returnParams = returnParams;
     /** @type {number} Index of the currently active tab */
     this.currentTab = 0;
+    /** @type {number} Index of the currently selected difficulty */
     this.currentDifficultyIndex = 0;
+    /** @type {Phaser.Group|null} Container for the current tab's content */
     this.tabContent = null;
+    /** @type {ChartRenderer|null} Renderer used by the preview tab */
     this.chartRenderer = null;
+    /** @type {HTMLAudioElement|null} Audio element used for the preview */
     this.previewAudio = null;
+    /** @type {boolean} Whether preview playback is advancing */
     this.previewPlaying = false;
+    /** @type {number} Current beat position of the preview */
     this.previewBeat = 0;
+    /** @type {number|null} Timestamp when preview playback started */
     this.previewStartTime = 0;
+    /** @type {boolean} Whether the state has been cleaned up */
     this.isDestroyed = false;
     /** @type {string} Scroll direction used by the chart preview */
     this.scrollDirection = Account.settings.scrollDirection || 'falling';
@@ -69,10 +79,13 @@ class SongStats {
   create() {
     game.camera.fadeIn(0x000000);
     
+    /** @type {CanvasBackground} Canvas background showing the song's background image */
     this.background = new CanvasBackground();
     this.background.alpha = 0.3;
     
+    /** @type {BackgroundGradient} Ambient gradient overlay */
     this.backgroundGradient = new BackgroundGradient(0, 0.3);
+    /** @type {FuturisticLines} Decorative animated background lines */
     this.futuristicLines = new FuturisticLines();
     
     const chart = this.song.chart;
@@ -86,24 +99,30 @@ class SongStats {
       img.src = chart.backgroundUrl;
     }
     
+    /** @type {NavigationHint} On-screen hint bar for song stats navigation */
     this.navigationHint = new NavigationHint("song_stats");
     
+    /** @type {Phaser.Group} Header group holding the tab arrows and title */
     this.headerGroup = game.add.group();
+    /** @type {Text} Left tab navigation arrow */
     this.leftArrow = new Text(92, 6, "<", FONTS.default);
     this.leftArrow.anchor.set(0.5);
     this.leftArrow.tint = 0x76fcde;
     this.headerGroup.add(this.leftArrow);
     
+    /** @type {Text} Title of the currently active tab */
     this.tabTitle = new Text(120, 6, "", FONTS.default);
     this.tabTitle.anchor.set(0.5);
     this.tabTitle.tint = 0x76fcde;
     this.headerGroup.add(this.tabTitle);
     
+    /** @type {Text} Right tab navigation arrow */
     this.rightArrow = new Text(148, 6, ">", FONTS.default);
     this.rightArrow.anchor.set(0.5);
     this.rightArrow.tint = 0x76fcde;
     this.headerGroup.add(this.rightArrow);
     
+    /** @type {Text} Selected difficulty label shown in the header */
     this.diffText = new Text(120, 16, "", FONTS.tiny_default);
     this.diffText.anchor.set(0.5);
     this.diffText.tint = 0x888888;
@@ -340,6 +359,7 @@ class SongStats {
       
       this.tabContent.addChild(carousel);
       
+      /** @type {boolean} Whether returning via the B button is currently blocked */
       this.returnBlocked = !disableCancel;
     };
     
@@ -414,9 +434,11 @@ class SongStats {
     });
     diffCarousel.selectIndex(this.currentDifficultyIndex);
     
+    /** @type {Phaser.Group} Container for the difficulty stats and density chart */
     this._rightContainer = game.add.group();
     this.tabContent.addChild(this._rightContainer);
     
+    /** @type {LineChart} Note density chart for the selected difficulty */
     this._densityChart = new LineChart(84, 24, 152, 56, [0]);
     this._densityChart.config.lineColor = 0x76fcde;
     this._densityChart.config.fillUnderLine = true;
@@ -425,6 +447,7 @@ class SongStats {
     this._densityChart.drawChart();
     this._rightContainer.addChild(this._densityChart);
     
+    /** @type {Text} Text block listing note, hold, mine, and roll counts */
     this._statsText = new Text(84, 82, "", FONTS.default);
     this._statsText.tint = 0xffffff;
     this._rightContainer.addChild(this._statsText);
@@ -554,6 +577,7 @@ class SongStats {
       }
     });
     
+    /** @type {Text} Text block showing high score details for the selection */
     this._scoreDetails = new Text(104, 24, __("Select a difficulty||Selecciona una dificultad"), FONTS.default);
     this._scoreDetails.tint = 0xffffff;
     this.tabContent.addChild(this._scoreDetails);
@@ -605,6 +629,7 @@ class SongStats {
       const dots = new LoadingDots();
       dots.x -= 4;
       dots.y -= 8;
+      /** @type {boolean} Whether navigation is blocked while preview audio loads */
       this.navigationBlocked = true;
       this.previewAudio = document.createElement('audio');
       this.previewAudio.src = this.song.chart.audioUrl;

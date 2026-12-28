@@ -54,17 +54,23 @@ class ResultsMulti extends Results {
    */
   displayResults() {
     // Banner
+    /** @type {HTMLImageElement} Image element used to load the song banner */
     this.bannerImg = document.createElement("img");
     
+    /** @type {HTMLCanvasElement} Offscreen canvas holding the scaled banner image */
     this.bannerCanvas = document.createElement("canvas");
+    /** @type {CanvasRenderingContext2D} 2D context of the banner canvas */
     this.bannerCtx = this.bannerCanvas.getContext("2d");
     
+    /** @type {Phaser.Sprite} Sprite displaying the song banner in the results screen */
     this.bannerSprite = game.add.sprite(240 - 10 - 64, 10);
     
     // Load and play audio
+    /** @type {HTMLAudioElement} Audio element previewing the played song */
     this.previewAudio = document.createElement("audio");
     this.previewAudio.volume = Account.settings.volume / 100;
     
+    /** @type {Function} Handler pausing or resuming preview audio on tab visibility changes */
     this.visibilityChangeListener = () => {
       if (document.hidden) {
         this.previewAudio?.pause();
@@ -97,12 +103,15 @@ class ResultsMulti extends Results {
     const title = this.song.chart.titleTranslit || this.song.chart.title;
     const difficulty = this.song.chart.difficulties[this.difficultyIndex];
     
+    /** @type {Text} Song title label shown at the top of the results screen */
     this.songText = new Text(8, 10, `${title}`, FONTS.default_shadow);
+    /** @type {Text} Difficulty type and rating label */
     this.diffText = new Text(10, 20, `${difficulty.type} (${difficulty.rating})`, FONTS.default);
     this.diffText.tint = window.getDifficultyColor(difficulty.rating, true);
     
     if (title.length > 25) this.songText.scrollwrite(title, 25);
     
+    /** @type {number} Match winner: 1, 2 or 0 for a draw */
     this.winner = this.getWinner();
     
     this.showPlayerResults(1);

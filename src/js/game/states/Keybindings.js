@@ -472,6 +472,7 @@ class Keybindings {
     // Store pending info for conflict resolution
     const match = message.match(/P([12])/);
     if (match) {
+      /** @type {string} Player key currently being remapped for conflict resolution. */
       this._pendingPlayerKey = match[1] === '1' ? 'player1' : 'player2';
     }
     const keyMatch = message.match(/(UP|DOWN|LEFT|RIGHT|CONFIRM|CANCEL|START|SELECT)/);
@@ -486,14 +487,17 @@ class Keybindings {
         'START': 'start',
         'SELECT': 'select'
       };
+      /** @type {string} Mapping key currently being remapped for conflict resolution. */
       this._pendingMappingKey = keyMap[keyMatch[1]] || 'up';
     }
+    /** @type {number} Alternate binding index currently being remapped. */
     this._pendingIndex = 0;
     
     window.keyboardListener.onDown.add(keyDownListener, this);
     window.keyboardListener.onUp.add(keyUpListener, this);
     window.gamepadListener.onDown.add(gamepadListener, this);
     
+    /** @type {Object|null} Handles and cleanup callback for the active wait overlay. */
     this.waitOverlayElements = {
       overlay,
       instructionText,

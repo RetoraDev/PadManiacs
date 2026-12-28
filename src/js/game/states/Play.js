@@ -427,10 +427,18 @@ class Play {
     });
   }
 
+  /**
+   * Checks whether gameplay audio is using the WebAudio engine.
+   * @returns {boolean} True when the selected engine is WebAudio
+   */
   isWebAudio() {
     return this.audioEngine === 'webaudio';
   }
 
+  /**
+   * Returns the shared gameplay AudioContext, creating one when none is open.
+   * @returns {AudioContext} The active playback audio context
+   */
   ensurePlayAudioContext() {
     if (window._playAudioCtx && window._playAudioCtx.state !== 'closed') {
       this.audioCtx = window._playAudioCtx;
@@ -442,6 +450,10 @@ class Play {
     return this.audioCtx;
   }
 
+  /**
+   * Prepares WebAudio playback by building the gain graph and decoding the song buffer.
+   * @returns {Promise<void>} Resolves once the audio buffer is ready to play
+   */
   async setupWebAudio() {
     const ctx = this.ensurePlayAudioContext();
     if (ctx.state === 'suspended') {
@@ -474,6 +486,10 @@ class Play {
     this.audio = null;
   }
 
+  /**
+   * Gets the current playback position from the active audio engine.
+   * @returns {number} Playback position in seconds
+   */
   getAudioPlaybackTime() {
     if (this.isWebAudio() && this.audioBuffer) {
       if (this.audioWebPlaying && this.audioCtx) {
@@ -484,6 +500,9 @@ class Play {
     return this.audio ? (this.audio.currentTime || 0) : 0;
   }
 
+  /**
+   * Stops and disconnects the active WebAudio source node.
+   */
   stopWebAudioSource() {
     if (this.audioSource) {
       try { this.audioSource.onended = null; this.audioSource.stop(); } catch (e) {}
@@ -493,6 +512,11 @@ class Play {
     this.audioWebPlaying = false;
   }
 
+  /**
+   * Starts WebAudio playback from a given offset in the decoded buffer.
+   * @param {number} [offsetSeconds=0] - Buffer position in seconds to start from
+   * @returns {boolean} True when playback started successfully
+   */
   startWebAudioPlayback(offsetSeconds = 0) {
     if (!this.isWebAudio() || !this.audioBuffer) return false;
     const ctx = this.ensurePlayAudioContext();
@@ -710,7 +734,8 @@ class Play {
   }
   
   /**
-   * Wires the audio temperature meter to the HUD flash effects.
+   * Returns the audio source descriptor consumed by the temperature analyzer.
+   * @returns {Object|HTMLAudioElement} WebAudio context/node adapter or the audio tag element
    */
   getAudioAnalyserSource() {
     if (this.isWebAudio()) {
@@ -722,6 +747,9 @@ class Play {
     return this.audio;
   }
 
+  /**
+   * Wires the audio temperature meter to the HUD flash effects when enabled.
+   */
   setupSongTemperature() {
     if (!Account.settings.enableTemperature) return;
 
@@ -793,6 +821,7 @@ class Play {
     this.showSongInfo();
 
     const chartOffset = this.song.chart.offset || 0;
+    /** @type {number} Wall-clock timestamp at which audio playback should begin */
     this.audioStartWall = game.time.now + DELAY;
     // Keep pre-roll and audio-based chart time on the same formula:
     // chartNow = audioPos + chartOffset - userOffset
@@ -996,6 +1025,7 @@ class Play {
       const isVideo = this.currentBackground && this.currentBackground.type == 'video';
       backgroundAlpha = isVideo ? Account.settings.videoBackgroundOpacity : Account.settings.backgroundOpacity;
     }
+    /** @type {?Phaser.Tween} Tween animating the background fade */
     this._bgFadeTween = game.add.tween(this.backgroundSprite)
     this._bgFadeTween.to({ alpha: backgroundAlpha }, duration, Phaser.Easing.Quadratic.Out, true);
     game.add.tween(this.hudTop).to({ y: 0, alpha: 1 }, duration, Phaser.Easing.Quadratic.Out, true);
@@ -1013,6 +1043,7 @@ class Play {
       const isVideo = this.currentBackground && this.currentBackground.type == 'video';
       backgroundAlpha = isVideo ? Account.settings.videoBackgroundOpacity : Account.settings.backgroundOpacity;
     }
+    /** @type {?Phaser.Tween} Tween animating the background fade */
     this._bgFadeTween = game.add.tween(this.backgroundSprite);
     this._bgFadeTween.to({ alpha: backgroundAlpha }, duration, Phaser.Easing.Quadratic.In, true);
     game.add.tween(this.hudTop).to({ y: -40, alpha: 0 }, duration, Phaser.Easing.Quadratic.In, true);
@@ -1511,6 +1542,7 @@ class Play {
     // Cancel existing effect
     if (this._bgEffectTimer) {
       clearInterval(this._bgEffectTimer);
+      /** @type {?number} Interval id driving the active background effect */
       this._bgEffectTimer = null;
     }
     

@@ -399,6 +399,9 @@ class AudioTemperatureMeter {
     }
   }
   
+  /**
+   * Creates the debug label shown when debug mode is enabled.
+   */
   createDebugText() {
     /** @type {?Text} Debug label showing live meter readings */
     this.debugText = new Text(4, 50, "", FONTS.default);
@@ -406,6 +409,10 @@ class AudioTemperatureMeter {
     game.add.existing(this.debugText);
   }
   
+  /**
+   * Refreshes the debug label with the current temperature, timing, and audio readings.
+   * @param {number} nowSec - Current playback time in seconds
+   */
   updateDebugText(nowSec) {
     if (!this.debugText) return;
     

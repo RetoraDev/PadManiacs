@@ -70,6 +70,8 @@
     [ checkForSilence | (nowSec) | Samples audio volume and tracks periods of silence. Returns whether the current moment is silent and for how long. ]
     [ checkForStops | (nowSec) | Detects when playback passes through a chart stop event. Temporarily marks the meter as in a stop with a timed reset. ]
     [ update | (nowSec, beat) | Main per-frame evaluation that decides high or low temperature state. Combines sample section, BPM spike, silence, and stop rules, then dispatches signals. ]
+    [ createDebugText | () | Creates the debug label shown when debug mode is enabled. ]
+    [ updateDebugText | (nowSec) | Refreshes the debug label with the current temperature, timing, and audio readings. ]
     [ reset | () | Resets all detection state back to initial values. ]
     [ getTemperature | () | Returns the temperature as a numeric value. ]
     [ isTemperatureHigh | () | Returns whether the meter currently reports a high temperature state. ]

@@ -94,6 +94,11 @@ class MenuBar extends Phaser.Graphics {
     this._layoutSections();
   }
 
+  /**
+   * Normalizes a section definition into the internal menu bar format.
+   * @param {object} [section={}] - Raw section definition
+   * @returns {object} Normalized section object
+   */
   _normalizeSection(s = {}) {
     return {
       id: s.id != null ? String(s.id) : null,
@@ -105,6 +110,11 @@ class MenuBar extends Phaser.Graphics {
     };
   }
 
+  /**
+   * Normalizes a menu item definition into the internal item format.
+   * @param {object} [item={}] - Raw menu item definition
+   * @returns {object} Normalized item object
+   */
   _normalizeItem(it = {}) {
     if (it.separator) return { separator: true, id: it.id != null ? String(it.id) : null, condition: it.condition, hidden: !!it.hidden };
     const item = {
@@ -552,16 +562,32 @@ class MenuBar extends Phaser.Graphics {
 
   // ===== Mod API =====
 
+  /**
+   * Returns a section by its string ID.
+   * @param {string|number} id - Section identifier
+   * @returns {object|null} The matching section, or null
+   */
   getSectionById(id) {
     const sid = String(id);
     return this.sections.find(s => s && s.id === sid) || null;
   }
 
+  /**
+   * Returns the index of a section by its ID.
+   * @param {string|number} id - Section identifier
+   * @returns {number} Section index, or -1 when not found
+   */
   getSectionIndexById(id) {
     const sid = String(id);
     return this.sections.findIndex(s => s && s.id === sid);
   }
 
+  /**
+   * Inserts a new top-level section at an optional position.
+   * @param {object} section - Section definition to add
+   * @param {number|string|object|null} [position=null] - Numeric index, 'start'/'end', or {before}/{after} reference
+   * @returns {object} The normalized section that was added
+   */
   addSection(section, position = null) {
     const sec = this._normalizeSection(section);
     if (!sec.id) sec.id = `section_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -571,6 +597,11 @@ class MenuBar extends Phaser.Graphics {
     return sec;
   }
 
+  /**
+   * Removes a top-level section by ID.
+   * @param {string|number} id - Section identifier
+   * @returns {boolean} True when a section was removed
+   */
   removeSection(id) {
     const i = this.getSectionIndexById(id);
     if (i === -1) return false;
@@ -580,6 +611,12 @@ class MenuBar extends Phaser.Graphics {
     return true;
   }
 
+  /**
+   * Shows or hides a top-level section.
+   * @param {string|number} id - Section identifier
+   * @param {boolean} [hidden=true] - Whether the section should be hidden
+   * @returns {boolean} True when the section was found
+   */
   setSectionHidden(id, hidden = true) {
     const s = this.getSectionById(id);
     if (!s) return false;
@@ -589,6 +626,12 @@ class MenuBar extends Phaser.Graphics {
     return true;
   }
 
+  /**
+   * Moves a top-level section to another position.
+   * @param {string|number} id - Section identifier
+   * @param {number|string|object} position - Numeric index, 'start'/'end', or {before}/{after} reference
+   * @returns {boolean} True when the section was moved
+   */
   moveSection(id, position) {
     const i = this.getSectionIndexById(id);
     if (i === -1) return false;
@@ -600,6 +643,12 @@ class MenuBar extends Phaser.Graphics {
     return true;
   }
 
+  /**
+   * Finds a section or menu item recursively by ID.
+   * @param {string|number} id - Section or item identifier
+   * @param {Array<object>|null} [items=null] - Optional item list to search instead of sections
+   * @returns {object|null} Match data with item, parent, index, items, and section, or null
+   */
   findItem(id, items = null) {
     const sid = String(id);
     const list = items || this.sections;
@@ -616,6 +665,13 @@ class MenuBar extends Phaser.Graphics {
     return null;
   }
 
+  /**
+   * Recursively searches a menu item list for an ID.
+   * @param {string} sid - String item identifier
+   * @param {Array<object>} list - Item list to search
+   * @param {object|null} parent - Parent item of the list
+   * @returns {object|null} Match data with item, parent, index, and items, or null
+   */
   _findItemInList(sid, list, parent) {
     for (let i = 0; i < list.length; i++) {
       const it = list[i];
@@ -629,6 +685,13 @@ class MenuBar extends Phaser.Graphics {
     return null;
   }
 
+  /**
+   * Adds an item to a top-level section.
+   * @param {string|number} sectionId - Target section identifier
+   * @param {object} item - Item definition to add
+   * @param {number|string|object|null} [position=null] - Insertion position
+   * @returns {object|null} The normalized item, or null when the section is missing
+   */
   addItem(sectionId, item, position = null) {
     const sec = this.getSectionById(sectionId);
     if (!sec) return null;
@@ -641,6 +704,13 @@ class MenuBar extends Phaser.Graphics {
     return norm;
   }
 
+  /**
+   * Adds an item to an existing item's submenu.
+   * @param {string|number} parentItemId - Parent item identifier
+   * @param {object} item - Submenu item definition to add
+   * @param {number|string|object|null} [position=null] - Insertion position
+   * @returns {object|null} The normalized item, or null when the parent is missing
+   */
   addSubmenuItem(parentItemId, item, position = null) {
     const found = this.findItem(parentItemId);
     if (!found || !found.item || found.item.separator) return null;
@@ -653,6 +723,11 @@ class MenuBar extends Phaser.Graphics {
     return norm;
   }
 
+  /**
+   * Removes a section or item by ID.
+   * @param {string|number} id - Section or item identifier
+   * @returns {boolean} True when the entry was removed
+   */
   removeItem(id) {
     const found = this.findItem(id);
     if (!found || !found.items) return false;
@@ -662,6 +737,12 @@ class MenuBar extends Phaser.Graphics {
     return true;
   }
 
+  /**
+   * Shows or hides a menu item.
+   * @param {string|number} id - Item identifier
+   * @param {boolean} [hidden=true] - Whether the item should be hidden
+   * @returns {boolean} True when the item was found
+   */
   setItemHidden(id, hidden = true) {
     const found = this.findItem(id);
     if (!found || !found.item) return false;
@@ -671,6 +752,12 @@ class MenuBar extends Phaser.Graphics {
     return true;
   }
 
+  /**
+   * Moves a menu item within its current list.
+   * @param {string|number} id - Item identifier
+   * @param {number|string|object} position - Insertion position
+   * @returns {boolean} True when the item was moved
+   */
   moveItem(id, position) {
     const found = this.findItem(id);
     if (!found || !found.items) return false;
@@ -682,6 +769,14 @@ class MenuBar extends Phaser.Graphics {
     return true;
   }
 
+  /**
+   * Resolves a flexible insertion position into an array index.
+   * @param {Array<object>} list - Target list
+   * @param {number|string|object|null} position - Numeric index, 'start'/'end', or {before}/{after} reference
+   * @param {boolean} isSection - Whether the list contains sections
+   * @param {string|null} [movingId=null] - ID of an item being moved, to avoid self-reference
+   * @returns {number} Insertion index
+   */
   _resolveInsertIndex(list, position, isSection, movingId = null) {
     if (position == null) return list.length;
     if (typeof position === 'number') return Math.max(0, Math.min(position, list.length));

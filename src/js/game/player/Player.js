@@ -219,6 +219,10 @@ class Player {
     });
   }
   
+  /**
+   * Calculates the horizontal offset that centers the four note columns in the play area.
+   * @returns {number} Left offset in pixels
+   */
   calculateLeftOffset() {
     const totalWidth = 4 * this.COLUMN_SIZE + 3 * this.COLUMN_SEPARATION;
     return (192 - totalWidth) / 2;
@@ -259,6 +263,15 @@ class Player {
     });
   }
   
+  /**
+   * Legacy beat-based implementation of findClosestNote.
+   * @deprecated Use findClosestNote instead
+   * @param {number} column - Column index (0-3)
+   * @param {number} beat - Current beat position
+   * @param {Array<string>} noteTypes - Note types to search for
+   * @param {number} [searchRangeSeconds=0.5] - Search window in seconds
+   * @returns {Object|null} Closest matching note or null
+   */
   findClosestNoteOld(column, beat, noteTypes, searchRangeSeconds = 0.5) {
     // Convert search range from seconds to beats for initial filtering
     const currentTime = this.scene.getCurrentTime().now;
@@ -618,14 +631,28 @@ class Player {
     }
   }
   
+  /**
+   * Spawns a hit explosion at the note's position through the renderer.
+   * @param {Object} note - The note that was hit
+   * @param {string} [type="normal"] - Explosion type
+   */
   createExplosion(note, type = "normal") {
     this.renderer.createExplosion(note, type);
   }
 
+  /**
+   * Shows or hides the hold explosion at a column's judgement line.
+   * @param {number} column - Column index
+   * @param {boolean} visible - Whether the hold explosion should be visible
+   */
   toggleHoldExplosion(column, visible) {
     this.renderer.toggleHoldExplosion(column, visible);
   }
   
+  /**
+   * Triggers gamepad haptic feedback when enabled in settings.
+   * @param {number} [duration=25] - Vibration duration in milliseconds
+   */
   vibrate(duration = 25) {
     Account.settings.hapticFeedback && this.this.gamepad.vibrate(duration);
   }
@@ -950,11 +977,19 @@ class Player {
     }
   }
 
+  /**
+   * Briefly pulses a text display's scale for combo feedback.
+   * @param {Object} text - Text display to pulse
+   */
   pulseText(text) {
     text.scale.set(1);
     game.add.tween(text.scale).to({ x: 1.3, y: 1.3 }, 100, "Linear", true).yoyo(true);
   }
 
+  /**
+   * Briefly pulses a sprite's scale on judgement.
+   * @param {Object} sprite - Sprite to pulse
+   */
   pulseSprite(sprite) {
     sprite.scale.set(1);
     game.add.tween(sprite.scale).to({ x: 1.2, y: 1.2 }, 50, "Linear", true).yoyo(true);
@@ -991,18 +1026,39 @@ class Player {
     this.comboShieldActive = true;
   }
   
+  /**
+   * Returns the BPM active at the given beat from the renderer.
+   * @param {number} [beat=0] - Beat position
+   * @returns {number} Active BPM value
+   */
   getCurrentBPM(beat = 0) {
     return this.renderer.getCurrentBPM(beat);
   }
   
+  /**
+   * Returns the last BPM value for the given time from the renderer.
+   * @param {number} time - Time value
+   * @param {string} valueType - Requested value type
+   * @returns {number} BPM value
+   */
   getLastBpm(time, valueType) {
     return this.renderer.getLastBpm(time, valueType);
   }
   
+  /**
+   * Converts a beat position to seconds using the renderer timing map.
+   * @param {number} beat - Beat position
+   * @returns {number} Time in seconds
+   */
   beatToSec(beat) {
     return this.renderer.beatToSec(beat);
   }
   
+  /**
+   * Converts a time in seconds to a beat position using the renderer timing map.
+   * @param {number} sec - Time in seconds
+   * @returns {number} Beat position
+   */
   secToBeat(sec) {
     return this.renderer.secToBeat(sec);
   }

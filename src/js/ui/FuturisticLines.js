@@ -59,6 +59,9 @@ class FuturisticLines extends Phaser.Sprite {
     this.drawLines();
   }
 
+  /**
+   * Creates and registers a new animated line with randomized position, speed, color, and direction state.
+   */
   spawnLine() {
     const startY = game.rnd.integerInRange(10, game.height - 10);
     const color = game.rnd.pick(this.lineColors);
@@ -83,6 +86,9 @@ class FuturisticLines extends Phaser.Sprite {
     this.lines.push(line);
   }
 
+  /**
+   * Advances every active line, trims old tail points, and deactivates lines that expire or leave the viewport.
+   */
   updateLines() {
     for (let i = this.lines.length - 1; i >= 0; i--) {
       const line = this.lines[i];
@@ -124,6 +130,10 @@ class FuturisticLines extends Phaser.Sprite {
     }
   }
 
+  /**
+   * Alternates a line between straight and angled direction states.
+   * @param {Object} line - The line object whose direction should change
+   */
   changeLineDirection(line) {
     line.lastDirectionChange = line.age;
     
@@ -142,6 +152,9 @@ class FuturisticLines extends Phaser.Sprite {
     }
   }
 
+  /**
+   * Clears the graphics surface and redraws every active line.
+   */
   drawLines() {
     this.graphics.clear();
     
@@ -153,6 +166,10 @@ class FuturisticLines extends Phaser.Sprite {
     }
   }
 
+  /**
+   * Draws the fading tail segments along a line's recorded points.
+   * @param {Object} line - The line object to draw
+   */
   drawTail(line) {
     const points = line.points;
     
@@ -169,6 +186,10 @@ class FuturisticLines extends Phaser.Sprite {
     }
   }
 
+  /**
+   * Draws the bright center cap at the head of a line.
+   * @param {Object} line - The line object to draw
+   */
   drawCap(line) {
     if (line.points.length === 0) return;
     

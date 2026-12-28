@@ -25,7 +25,9 @@ class ChartModifiers {
    * @param {...*} returnParams - Params to forward when restarting the return state
    */
   init(returnState = "Settings", ...returnParams) {
+    /** @type {string} Name of the state to return to after applying */
     this.returnState = returnState;
+    /** @type {Array<*>} Params to forward when restarting the return state */
     this.returnParams = returnParams;
   }
   

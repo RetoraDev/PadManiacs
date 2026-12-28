@@ -26,10 +26,15 @@
     [heading: "Properties"]
     [table header]
     [ Property | Type | Description ]
+    [ navigationHint | NavigationHint | On-screen hint bar with contextual button labels. ]
     [ playlistManager | PlaylistManager | Shared playlist manager instance. ]
     [ actionText | Text | Header text showing the current screen title. ]
     [ detailText | Text | Detail text under the header (e.g. song counts). ]
+    [ _pendingReturn | boolean | Whether the state should resume playlists after loading. ]
     [ carousel | CarouselMenu | Carousel listing playlists or songs. ]
+    [ _pendingPlaylistKey | string | Playlist key waiting to be reopened after loading. ]
+    [ _pendingReturn | boolean | Whether the state should resume playlists after loading. ]
+    [ currentPlaylistKey | string | Key of the playlist currently being viewed. ]
     [/table]
 
 

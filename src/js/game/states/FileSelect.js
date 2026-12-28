@@ -54,17 +54,22 @@ class FileSelect {
   create() {
     game.camera.fadeIn(0x000000);
     
+    /** @type {BackgroundGradient} Ambient gradient behind the browser UI. */
     this.backgroundGradient = new BackgroundGradient();
+    /** @type {FuturisticLines} Decorative animated background lines. */
     this.futuristicLines = new FuturisticLines();
+    /** @type {NavigationHint} On-screen hint bar with contextual button labels. */
     this.navigationHint = new NavigationHint([
       { position: "left", icon: "cursor", text: __("NAVIGATE||NAVEGAR") },
       { position: "right", icon: "a", text: __("SELECT||SELECCIONAR") },
       { position: "right", icon: "b", text: this.allowCancel ? __("BACK/CANCEL||VOLVER/CANCELAR") : __("BACK||VOLVER") }
     ]);
     
+    /** @type {Text} Current directory path label. */
     this.pathText = new Text(4, 4, __("PATH: /||RUTA: /"), FONTS.default);
     this.pathText.wrap(180);
     
+    /** @type {Text} Message shown when the current directory is empty. */
     this.emptyFolderText = new Text(game.width / 2, game.height / 2, __("This folder is empty||Esta carpeta está vacía"), FONTS.shaded);
     this.emptyFolderText.anchor.set(0.5);
     this.emptyFolderText.visible = false;
@@ -96,15 +101,19 @@ class FileSelect {
       this.extensions = state.extensions;
     }
     if (state.history) {
+      /** @type {Array<string>|null} Saved directory paths to rebuild navigation history. */
       this._restoreHistory = state.history;
     }
     if (state.selectedIndex !== undefined) {
+      /** @type {number|undefined} Saved carousel selection index. */
       this._restoreSelectedIndex = state.selectedIndex;
     }
     if (state.scrollOffset !== undefined) {
+      /** @type {number|undefined} Saved carousel scroll offset. */
       this._restoreScrollOffset = state.scrollOffset;
     }
     if (state.currentPath) {
+      /** @type {string|null} Saved directory path to reopen. */
       this._restorePath = state.currentPath;
     }
   }
@@ -120,6 +129,7 @@ class FileSelect {
     this.emptyFolderText.visible = false;
     
     if (this.loadingDots) this.loadingDots.destroy();
+    /** @type {LoadingDots|null} Animated loading indicator shown while listing. */
     this.loadingDots = new LoadingDots();
     this.loadingDots.y -= 8;
     
@@ -183,6 +193,7 @@ class FileSelect {
     
     const sortedEntries = [...directories, ...files];
     
+    /** @type {CarouselMenu|null} Carousel listing the entries of the current directory. */
     this.carousel = new CarouselMenu(0, 16, game.width, game.height - 24, {
       bgcolor: '#2c3e50',
       fgcolor: '#ffffff',

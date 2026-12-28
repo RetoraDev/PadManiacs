@@ -39,24 +39,41 @@ class Editor {
     this.selectedNotes = [];
     /** @type {Array} Notes stored for copy and paste operations. */
     this.clipboard = [];
+    /** @type {Array} Undo snapshots of the edited song and files. */
     this.story = [];
+    /** @type {boolean} Whether a mouse area selection is in progress. */
     this.isAreaSelecting = false;
+    /** @type {Object} Anchor column and beat of the active area selection. */
     this.areaSelectStart = { beat: 0, column: 0 };
+    /** @type {number} Timestamp when the A button press started. */
     this.holdAStartTime = 0;
+    /** @type {number|null} Beat where the held B placement started. */
     this.holdBStartTime = 0;
+    /** @type {number} Timestamp of the last directional A-button hold. */
     this.holdADirectionTime = 0;
+    /** @type {number|null} Beat where the held Select stop started. */
     this.holdSelectStartTime = 0;
+    /** @type {number} Timestamp of the last cursor seek. */
     this.lastSeekTime = 0;
+    /** @type {number} Minimum milliseconds between held cursor seeks. */
     this.seekCooldown = 72;
+    /** @type {boolean} Whether chart audio playback is active. */
     this.isPlaying = false;
+    /** @type {boolean} Whether a short preview is currently playing. */
     this.isPlayingPreview = false;
+    /** @type {Function|null} Ends an active HTMLAudio preview. */
     this.previewEndHandler = null;
+    /** @type {number|null} Timeout id for ending an HTMLAudio preview. */
     this.previewEndTimeoutId = null;
+    /** @type {boolean} Whether a modal editor menu is visible. */
     this.menuVisible = false;
+    /** @type {number} Timestamp when playback started. */
     this.playStartTime = 0;
+    /** @type {number} Beat offset at the start of playback. */
     this.playOffset = 0;
-    this.menuVisible = false;
+    /** @type {Object|null} Legacy freeze preview reference. */
     this.freezePreview = null;
+    /** @type {boolean} Whether B-button input is ignored until release. */
     this.ignoreBInput = false;
     
     /** @type {Object} Loaded media files keyed by purpose (audio, background, ...). */
@@ -70,10 +87,13 @@ class Editor {
     
     window.e = this;
 
+    /** @type {Object} PadManiacs sidecar data containing markers and metadata. */
     this.padManiacsData = (typeof PadManiacsJSON !== "undefined") ? PadManiacsJSON.createEmpty() : { version: 1, markers: [] };
     if (!this.song.chart.markers) this.song.chart.markers = this.padManiacsData.markers; else this.padManiacsData.markers = this.song.chart.markers;
+    /** @type {boolean} Whether the marker navigation overlay is active. */
     this.markerListActive = false;
 
+    /** @type {Array<number>} Supported snap division denominators. */
     this.divisions = [1, 2, 4, 8, 12, 16, 24, 32, 48, 64, 96, 192];
 
     // File input element
@@ -88,6 +108,7 @@ class Editor {
   create() {
     game.camera.fadeIn(0x000000);
 
+    /** @type {BackgroundGradient} Ambient gradient shown behind the editor. */
     this.backgroundGradient = new BackgroundGradient();
     this.backgroundGradient.visible = true;
 
@@ -97,9 +118,13 @@ class Editor {
     this.backgroundSprite = new CanvasBackground(0, 0);
     this.backgroundSprite.alpha = 0.3;
     this.backgroundLayer.addChild(this.backgroundSprite);
+    /** @type {Object} Cache of background preview image/video elements by filename. */
     this.bgPreviewElements = {};
+    /** @type {Object|null} Current background preview descriptor. */
     this.currentBgPreview = null;
+    /** @type {string|null} Key identifying the current background preview. */
     this.currentBgPreviewKey = null;
+    /** @type {number} Timestamp of the last video background preview draw. */
     this._bgVideoLastUpdate = 0;
     
     /** @type {ChartRenderer} Renders the chart and manages note visuals. */
@@ -125,38 +150,53 @@ class Editor {
     if (!window._editorBpmDetector) window._editorBpmDetector = new BpmDetector();
     this.bpmDetector = window._editorBpmDetector;
         
+    /** @type {Phaser.Graphics} Dimming overlay for the home screen. */
     this.homeOverlay = game.add.graphics(0, 0);
     this.homeOverlay.beginFill(0x000000, 0.5);
     this.homeOverlay.drawRect(0, 0, game.width, game.height);
     this.homeOverlay.endFill();
     this.homeOverlay.visible = false;
 
+    /** @type {Phaser.Graphics} Dimming overlay for the chart info screen. */
     this.chartInfoOverlay = game.add.graphics(0, 0);
     this.chartInfoOverlay.beginFill(0x000000, 0.35);
     this.chartInfoOverlay.drawRect(0, 0, game.width, game.height);
     this.chartInfoOverlay.endFill();
     this.chartInfoOverlay.visible = false;
 
+    /** @type {NavigationHint} On-screen hint bar with contextual button labels. */
     this.navigationHint = new NavigationHint('general');
 
+    /** @type {Phaser.Graphics} Cursor rectangle drawn over the chart grid. */
     this.cursorSprite = game.add.graphics(0, 0);
+    /** @type {Phaser.Graphics} Rectangle showing the mouse area selection. */
     this.selectionRect = game.add.graphics(0, 0);
+    /** @type {Phaser.Graphics} Outline preview for hold placement. */
     this.freezePreviewSprite = game.add.graphics(0, 0);
+    /** @type {Phaser.Graphics} Shaded preview for stop placement. */
     this.stopPreviewSprite = game.add.graphics(0, 0);
     this.updateCursorPosition();
     
+    /** @type {Text} Lyric line overlay shown during playback. */
     this.lyricsText = new Text(game.width / 2, 106, "", FONTS.default_stroke);
     this.lyricsText.anchor.set(0.5);
     this.lyricsText.visible = false;
     
+    /** @type {CanvasBackground} Canvas displaying the song banner preview. */
     this.bannerSprite = new CanvasBackground(8, 58);
     
+    /** @type {Phaser.Sprite} Container for the media availability icons. */
     this.icons = game.add.sprite(8, 130);
     
+    /** @type {Phaser.Sprite} Audio availability icon. */
     this.audioIcon = game.add.sprite(0, 0, "ui_editor_icons", 0);
+    /** @type {Phaser.Sprite} Background availability icon. */
     this.bgIcon = game.add.sprite(9, 0, "ui_editor_icons", 1);
+    /** @type {Phaser.Sprite} Banner availability icon. */
     this.bnIcon = game.add.sprite(9 + 9, 0, "ui_editor_icons", 2);
+    /** @type {Phaser.Sprite} Lyrics availability icon. */
     this.lrcIcon = game.add.sprite(9 + 9 + 9, 0, "ui_editor_icons", 3);
+    /** @type {Phaser.Sprite} Extra background media availability icon. */
     this.extraIcon = game.add.sprite(9 + 9 + 9 + 9, 0, "ui_editor_icons", 4);
 
     this.icons.addChild(this.audioIcon);
@@ -165,7 +205,9 @@ class Editor {
     this.icons.addChild(this.lrcIcon);
     this.icons.addChild(this.extraIcon);
 
+    /** @type {Text} HUD text showing beat, BPM and selection information. */
     this.infoText = new Text(4, 4, "");
+    /** @type {Text} HUD text showing the active background filename. */
     this.bgInfoText = new Text(0, 112, "", null, this.infoText);
     
     this.updateInfoText();
@@ -404,6 +446,7 @@ class Editor {
     const leftWidth = game.width / 2;
     const rightWidth = game.width / 2;
   
+    /** @type {CarouselMenu} Main editor home menu. */
     this.mainCarousel = new CarouselMenu(0, 0, leftWidth, game.height / 2, {
       align: "left",
       bgcolor: "#9b59b6",
@@ -421,6 +464,7 @@ class Editor {
   
     this.mainCarousel.onCancel.add(() => this.exitEditor());
   
+    /** @type {Text} Formatted song information shown on the home screen. */
     this.songInfoText = new Text(240 - 4, 4, this.getSongInfoText());
     this.songInfoText.anchor.x = 1;
     this.songInfoText.wrap(rightWidth - 8);
@@ -471,6 +515,7 @@ class Editor {
     if (this.bgPreviewVideo && this.bgPreviewVideo.pause) {
       try { this.bgPreviewVideo.pause(); } catch (e) {}
     }
+    /** @type {HTMLVideoElement|null} Active background preview video element. */
     this.bgPreviewVideo = null;
     this.backgroundSprite.ctx.clearRect(0, 0, game.width, game.height);
     this.backgroundSprite.dirty();
@@ -530,6 +575,11 @@ class Editor {
     img.src = url;
   }
 
+  /**
+   * Loads or reuses a video element for background preview and draws it when active.
+   * @param {string} filename - Background filename key.
+   * @param {string} url - Video URL/blob/data URL.
+   */
   loadBgPreviewVideo(filename, url) {
     if (!url || filename === "undefined") {
       this.clearBackgroundPreview();
@@ -573,6 +623,10 @@ class Editor {
     video.src = url;
   }
 
+  /**
+   * Applies a background descriptor to the preview layer, loading its media.
+   * @param {Object} bg - Background descriptor with file, type, beat and optional url.
+   */
   applyBgPreview(bg) {
     const file = bg && bg.file;
     if (!file || file === "-nosongbg-") {
@@ -589,6 +643,11 @@ class Editor {
     else this.loadBgPreviewImage(file, url);
   }
 
+  /**
+   * Updates the background preview for the current time and beat.
+   * @param {number} now - Current song time in seconds.
+   * @param {number} beat - Current beat position.
+   */
   updateBgPreview(now, beat) {
     const visible = this.currentScreen === "chartEdit" || this.currentScreen === "metadata";
     this.backgroundLayer.visible = visible;
@@ -787,15 +846,18 @@ class Editor {
     }
     
     // Create a new loading screen
+    /** @type {Phaser.Graphics} Full-screen loading overlay. */
     this.loadingScreen = game.add.graphics(0, 0);
     this.loadingScreen.beginFill(0x000000, 1);
     this.loadingScreen.drawRect(0, 0, game.width, game.height);
     this.loadingScreen.endFill();
 
     // Create loading screen conteng
+    /** @type {LoadingDots} Animated loading dots shown over the overlay. */
     this.loadingDots = new LoadingDots();
     this.loadingScreen.addChild(this.loadingDots);
     
+    /** @type {ProgressText} Loading status label. */
     this.progressText = new ProgressText(text);
     this.loadingScreen.addChild(this.progressText);
   }
@@ -1366,9 +1428,6 @@ class Editor {
     }
   }
   
-  /**
-   * Processes gamepad input for editing: selecting, placing, and seeking.
-   */
   /**
    * Returns whether editor chart input should be ignored.
    * Blocks input while modal/editor menus are visible or MenuBar is active/hovered.
@@ -3095,6 +3154,11 @@ class Editor {
 
   // isVideoFilename defined earlier in Editor for BG preview
 
+  /**
+   * Resolves or creates the editor output directory for exports.
+   * @param {FileSystemTools} fileSystem - Filesystem helper used for directory access.
+   * @returns {Promise<Object>} The output directory entry.
+   */
   async getEditorOutputDir(fileSystem) {
     const dirPath = EXTERNAL_DIRECTORY + EDITOR_OUTPUT_DIRECTORY;
     try {
@@ -3111,6 +3175,13 @@ class Editor {
     }
   }
 
+  /**
+   * Creates a unique subdirectory name for an export inside the output directory.
+   * @param {FileSystemTools} fileSystem - Filesystem helper used for directory access.
+   * @param {Object} outputDir - Parent output directory entry.
+   * @param {string} baseName - Desired base name for the subdirectory.
+   * @returns {Promise<Object>} The newly created subdirectory entry.
+   */
   async getUniqueExportSubdir(fileSystem, outputDir, baseName) {
     const safeBase = this.sanitizeExportName(baseName) || "Untitled";
     let candidate = safeBase;
@@ -3126,6 +3197,11 @@ class Editor {
     }
   }
 
+  /**
+   * Converts various media values into data suitable for saving.
+   * @param {*} data - Blob, File, ArrayBuffer, URL or base64 string.
+   * @returns {Promise<Blob|ArrayBuffer|string|null>} Savable representation of the data.
+   */
   async toSavableData(data) {
     if (data == null) return null;
     if (data instanceof Blob || data instanceof File) return data;
@@ -3146,6 +3222,12 @@ class Editor {
     return data;
   }
 
+  /**
+   * Saves loose export entries to the app output folder or browser downloads.
+   * @param {Array<{filename:string, data:*}>} entries - Files to write.
+   * @param {string} baseName - Base name used for the export.
+   * @returns {Promise<boolean>} True when files were written.
+   */
   async saveLooseFilesToFolder(entries, baseName) {
     if (!entries || !entries.length) {
       notifications.show(__("Nothing to export||Nada para exportar"), 2000, "error");
@@ -3174,6 +3256,9 @@ class Editor {
     return true;
   }
 
+  /**
+   * Exports only the chart .sm file without associated media.
+   */
   async exportSmOnly() {
     try {
       this.showLoadingScreen(__("Exporting...||Exportando..."));
@@ -3192,6 +3277,9 @@ class Editor {
     }
   }
 
+  /**
+   * Exports only the song audio file.
+   */
   async exportAudioOnly() {
     try {
       this.showLoadingScreen(__("Exporting...||Exportando..."));
@@ -3251,6 +3339,9 @@ class Editor {
     return entries;
   }
 
+  /**
+   * Exports all image and video backgrounds used by the song.
+   */
   async exportBackgroundsOnly() {
     try {
       this.showLoadingScreen(__("Exporting...||Exportando..."));
@@ -3268,6 +3359,9 @@ class Editor {
     }
   }
 
+  /**
+   * Exports only the video backgrounds used by the song.
+   */
   async exportVideosOnly() {
     try {
       this.showLoadingScreen(__("Exporting...||Exportando..."));
@@ -3898,6 +3992,10 @@ class Editor {
   }
 
 
+  /**
+   * Ensures the sidecar data and chart share an initialized marker array.
+   * @returns {Array} The editable marker array.
+   */
   ensureMarkers() {
     if (!this.padManiacsData) this.padManiacsData = (typeof PadManiacsJSON !== "undefined") ? PadManiacsJSON.createEmpty() : { version: 1, markers: [] };
     if (!this.song.chart.markers) this.song.chart.markers = this.padManiacsData.markers;
@@ -3905,11 +4003,18 @@ class Editor {
     return this.song.chart.markers;
   }
 
+  /**
+   * Returns the marker at the current cursor beat, if any.
+   * @returns {Object|undefined} The matching marker entry.
+   */
   getMarker() {
     const markers = (this.song && this.song.chart && this.song.chart.markers) || [];
     return markers.find(m => Math.abs(m.beat - this.cursorBeat) < 0.001);
   }
 
+  /**
+   * Adds a marker at the current cursor beat and persists sidecar data.
+   */
   addMarker() {
     const markers = this.ensureMarkers();
     if (!this.getMarker()) {
@@ -3920,6 +4025,9 @@ class Editor {
     }
   }
 
+  /**
+   * Removes the marker at the current cursor beat and persists sidecar data.
+   */
   removeMarker() {
     const markers = this.ensureMarkers();
     const idx = markers.findIndex(m => Math.abs(m.beat - this.cursorBeat) < 0.001);
@@ -3930,6 +4038,9 @@ class Editor {
     }
   }
 
+  /**
+   * Loads PadManiacs sidecar data from the song folder or file map.
+   */
   async loadPadManiacsData() {
     const chart = this.song && (this.song.chart || this.song);
     let data = (typeof PadManiacsJSON !== "undefined") ? PadManiacsJSON.createEmpty() : { version: 1, markers: [] };
@@ -3951,6 +4062,9 @@ class Editor {
     }
   }
 
+  /**
+   * Persists PadManiacs sidecar data to the song's external folder when supported.
+   */
   async savePadManiacsData() {
     if (!this.padManiacsData) return;
     if (CURRENT_ENVIRONMENT !== ENVIRONMENT.CORDOVA && CURRENT_ENVIRONMENT !== ENVIRONMENT.NWJS && CURRENT_ENVIRONMENT !== ENVIRONMENT.PYWEBVIEW && CURRENT_ENVIRONMENT !== ENVIRONMENT.NODE_FIREFOX) return;
@@ -3965,6 +4079,11 @@ class Editor {
     } catch (e) {}
   }
 
+  /**
+   * Formats a duration in seconds as MM:SS for the marker list.
+   * @param {number} seconds - Time in seconds.
+   * @returns {string} Formatted time label.
+   */
   formatMarkerTime(seconds) {
     const t = Math.max(0, seconds || 0);
     const m = Math.floor(t / 60);
@@ -3972,6 +4091,9 @@ class Editor {
     return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
   }
 
+  /**
+   * Opens the modal overlay listing all chart markers for navigation.
+   */
   openMarkerList() {
     const markers = this.ensureMarkers();
     if (!markers.length) {
@@ -4028,7 +4150,9 @@ class Editor {
       if (item && item.data) this.previewMarker(item.data.beat);
     });
 
+    /** @type {Phaser.Group|null} Container holding the marker list overlay. */
     this.markerListUI = overlay;
+    /** @type {CarouselMenu|null} Carousel used to navigate markers. */
     this.markerCarousel = menu;
     if (game.world) game.world.bringToTop(overlay);
 
@@ -4036,6 +4160,10 @@ class Editor {
     if (sel && sel.data) this.previewMarker(sel.data.beat);
   }
 
+  /**
+   * Moves the cursor and chart view to preview a marker beat.
+   * @param {number} beat - Marker beat to preview.
+   */
   previewMarker(beat) {
     this.cursorBeat = beat;
     if (this.chartRenderer && this.chartRenderer.seek) this.chartRenderer.seek(beat, { smooth: true, ease: 'Bounce', duration: 90 });
@@ -4043,6 +4171,10 @@ class Editor {
     this.updateInfoText();
   }
 
+  /**
+   * Closes the marker list overlay and optionally keeps the previewed beat.
+   * @param {boolean} confirm - True to keep the selected marker position.
+   */
   closeMarkerList(confirm) {
     if (!this.markerListActive) return;
     if (!confirm) {
@@ -4060,6 +4192,9 @@ class Editor {
     this.menuVisible = false;
   }
 
+  /**
+   * Handles gamepad navigation while the marker list overlay is open.
+   */
   handleMarkerListInput() {
     const menu = this.markerCarousel;
     if (!menu) { this.closeMarkerList(false); return; }
@@ -4317,8 +4452,11 @@ class Editor {
     });
 
     wm.focus(w);
+    /** @type {Phaser.Graphics|null} Dimming background for the step generator window. */
     this.stepGenBg = bg;
+    /** @type {WindowManager|null} Window manager for the step generator dialog. */
     this.stepGenWM = wm;
+    /** @type {Window|null} Active step generator settings window. */
     this.stepGenWindow = w;
   }
 

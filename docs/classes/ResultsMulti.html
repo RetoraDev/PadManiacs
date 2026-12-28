@@ -30,6 +30,15 @@
     [ config | Object | The multiplayer configuration used for the match ]
     [ song | Object | The song that was played ]
     [ difficultyIndex | number | Index of the difficulty that was played ]
+    [ bannerImg | HTMLImageElement | Image element used to load the song banner ]
+    [ bannerCanvas | HTMLCanvasElement | Offscreen canvas holding the scaled banner image ]
+    [ bannerCtx | CanvasRenderingContext2D | 2D context of the banner canvas ]
+    [ bannerSprite | Phaser.Sprite | Sprite displaying the song banner in the results screen ]
+    [ previewAudio | HTMLAudioElement | Audio element previewing the played song ]
+    [ visibilityChangeListener | Function | Handler pausing or resuming preview audio on tab visibility changes ]
+    [ songText | Text | Song title label shown at the top of the results screen ]
+    [ diffText | Text | Difficulty type and rating label ]
+    [ winner | number | Match winner: 1, 2 or 0 for a draw ]
     [/table]
 
 

@@ -19,6 +19,7 @@ class LoadPlatform {
    * the device to be ready, otherwise it builds the folder structure immediately.
    */
   async create() {
+    /** @type {ProgressText} Bilingual progress text shown during startup. */
     this.progressText = new ProgressText("");
     
     if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA && typeof window.cordova == 'undefined') {
@@ -40,6 +41,7 @@ class LoadPlatform {
    * a back button handler for mobile devices once the Cordova device is ready.
    */
   loadScript() {
+    /** @type {LoadingDots} Animated loading indicator dots. */
     this.loadingDots = new LoadingDots();
     
     this.progressText.write(__("Initializing filesystem...||Inicializando Sistema de Archivos..."));
@@ -66,6 +68,7 @@ class LoadPlatform {
   async createFolderStructure() {
     if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
       try {
+        /** @type {FileSystemTools} Platform filesystem helper. */
         this.fileSystemTools = new FileSystemTools();
         const fileSystem = this.fileSystemTools;
   

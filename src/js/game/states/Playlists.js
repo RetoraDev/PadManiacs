@@ -29,6 +29,7 @@ class Playlists {
     
     new BackgroundGradient(0, 0.3);
     new FuturisticLines();
+    /** @type {NavigationHint} On-screen hint bar with contextual button labels. */
     this.navigationHint = new NavigationHint('general');
     
     /** @type {PlaylistManager} Shared playlist manager instance. */
@@ -41,6 +42,7 @@ class Playlists {
     this.detailText.tint = 0x989898;
     
     // Check if external songs are loaded
+    /** @type {boolean} Whether a pending external-song load should run on create. */
     if (this._pendingExternalLoad) {
       this._pendingExternalLoad = false;
       this.loadExternalSongsThenProceed();
@@ -65,6 +67,7 @@ class Playlists {
       __("This playlist contains external songs. Load them now?||Esta playlist contiene canciones externas. ¿Cargarlas ahora?"),
       () => {
         // Save the state to return here after loading
+        /** @type {boolean} Whether the state should resume playlists after loading. */
         this._pendingReturn = true;
         game.state.start("LoadExternalSongs", true, false, "Playlists", []);
       },
@@ -154,7 +157,9 @@ class Playlists {
       this.confirmDialog(
         __("This playlist contains external songs. Load them now?||Esta playlist contiene canciones externas. ¿Cargarlas ahora?"),
         () => {
+          /** @type {string} Playlist key waiting to be reopened after loading. */
           this._pendingPlaylistKey = key;
+          /** @type {boolean} Whether the state should resume playlists after loading. */
           this._pendingReturn = true;
           game.state.start("LoadExternalSongs", true, false, "Playlists", []);
         },
@@ -179,6 +184,7 @@ class Playlists {
     
     if (this.carousel) this.carousel.destroy();
     
+    /** @type {string} Key of the playlist currently being viewed. */
     this.currentPlaylistKey = key;
     this.actionText.write(playlist.name);
     this.detailText.x = this.actionText.right + 4;

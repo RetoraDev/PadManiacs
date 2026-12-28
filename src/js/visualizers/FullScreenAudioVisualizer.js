@@ -61,6 +61,9 @@ class FullScreenAudioVisualizer {
     this.setupAudioAnalysis();
   }
 
+  /**
+   * Initializes the Web Audio analyser, buffers, and source connection.
+   */
   setupAudioAnalysis() {
     try {
       if (!this.audioContext) {
@@ -93,6 +96,9 @@ class FullScreenAudioVisualizer {
     }
   }
 
+  /**
+   * Connects the audio element to the analyser, replacing any existing source.
+   */
   connectAudioSource() {
     if (!this.audioElement || !this.analyser) return;
     
@@ -108,6 +114,10 @@ class FullScreenAudioVisualizer {
     }
   }
 
+  /**
+   * Replaces the analyzed audio element and reconnects it when active.
+   * @param {HTMLAudioElement} audioElement - New audio element to analyze
+   */
   setAudioSource(audioElement) {
     this.audioElement = audioElement;
     if (this.isActive && audioElement) {
@@ -164,7 +174,9 @@ class FullScreenAudioVisualizer {
     }
   }
 
-  // Bars visualization implementation
+  /**
+   * Draws frequency bars across the full width of the screen.
+   */
   drawBars() {
     const totalBars = Math.floor(game.width / (this.options.barWidth + this.options.barSpacing));
     const startX = (game.width - (totalBars * (this.options.barWidth + this.options.barSpacing))) / 2;
@@ -187,7 +199,9 @@ class FullScreenAudioVisualizer {
     }
   }
 
-  // Symmetrical bars visualization (mirrored from center)
+  /**
+   * Draws mirrored frequency bars centered on the horizontal midpoint.
+   */
   drawSymmetricalBars() {
     const totalBars = Math.floor(game.width / (this.options.barWidth + this.options.barSpacing));
     const barsPerSide = Math.floor(totalBars / 2);
@@ -216,7 +230,9 @@ class FullScreenAudioVisualizer {
     }
   }
 
-  // Waveform visualization implementation
+  /**
+   * Draws a time-domain waveform across the screen.
+   */
   drawWaveform() {
     const waveformData = new Uint8Array(this.bufferLength);
     this.analyser.getByteTimeDomainData(waveformData);
@@ -240,7 +256,9 @@ class FullScreenAudioVisualizer {
     }
   }
 
-  // Circular visualization implementation
+  /**
+   * Draws radial frequency lines arranged in a circle.
+   */
   drawCircularVisualizer() {
     const centerX = game.width / 2;
     const centerY = game.height / 2;
@@ -264,7 +282,14 @@ class FullScreenAudioVisualizer {
     }
   }
 
-  // Individual bar drawing method
+  /**
+   * Draws one frequency bar with brightness scaled by its intensity.
+   * @param {number} x - Bar left position in pixels
+   * @param {number} y - Bar top position in pixels
+   * @param {number} width - Bar width in pixels
+   * @param {number} height - Bar height in pixels
+   * @param {number} intensity - Normalized intensity from 0 to 1
+   */
   drawBar(x, y, width, height, intensity) {
     const baseColor = this.options.barColor;
     const brightness = 0.3 + (intensity * 0.7);

@@ -59,9 +59,11 @@ class LoadExternalSongs {
     /** @type {Set<string>} Names of directories currently being loaded */
     this.currentlyLoading = new Set();
 
+    /** @type {FileSystemTools} Filesystem helper used to enumerate song directories. */
     this.fileSystem = new FileSystemTools();
     
     if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
+      /** @type {string} Relative path of the external songs directory. */
       this.targetDirectory = EXTERNAL_DIRECTORY + SONGS_DIRECTORY;
       this.loadSongsFromStorage();
     } else {

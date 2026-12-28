@@ -27,6 +27,17 @@
     [ currentDir | Object|null | File entry for the current directory ]
     [ history | Array&lt;Object&gt; | Stack of previously visited directories ]
     [ fileSystem | FileSystemTools | Helper for listing and reading directories ]
+    [ backgroundGradient | BackgroundGradient | Ambient gradient behind the browser UI. ]
+    [ futuristicLines | FuturisticLines | Decorative animated background lines. ]
+    [ navigationHint | NavigationHint | On-screen hint bar with contextual button labels. ]
+    [ pathText | Text | Current directory path label. ]
+    [ emptyFolderText | Text | Message shown when the current directory is empty. ]
+    [ _restoreHistory | Array&lt;string&gt;|null | Saved directory paths to rebuild navigation history. ]
+    [ _restoreSelectedIndex | number|undefined | Saved carousel selection index. ]
+    [ _restoreScrollOffset | number|undefined | Saved carousel scroll offset. ]
+    [ _restorePath | string|null | Saved directory path to reopen. ]
+    [ loadingDots | LoadingDots|null | Animated loading indicator shown while listing. ]
+    [ carousel | CarouselMenu|null | Carousel listing the entries of the current directory. ]
     [/table]
 
 

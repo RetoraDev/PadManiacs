@@ -52,18 +52,31 @@ class CharacterSelect {
     this.characterDisplay = new CharacterDisplay(70, 24, this.selectedCharacter);
     this.createDetailsText();
 
+    /** @type {Object|null} Action menu for the selected character. */
     this.actionMenu = null;
+    /** @type {Object|null} Character customization menu. */
     this.customizationMenu = null;
+    /** @type {Object|null} Skill selection carousel. */
     this.skillsCarousel = null;
+    /** @type {Object|null} Character creation wizard menu. */
     this.creationMenu = null;
+    /** @type {Object|null} Carousel listing the player's characters. */
     this.characterCarousel = null;
+    /** @type {Object|null} Item list for the selected customization slot. */
     this.itemListMenu = null;
+    /** @type {Object|null} Menu for choosing a layer to recolor. */
     this.layerColorMenu = null;
+    /** @type {Object|null} Active RGB color picker UI. */
     this.colorUI = null;
+    /** @type {number|null} Customization slot currently being colored. */
     this.colorSlot = null;
+    /** @type {number} Current hexadecimal color value in the picker. */
     this.colorValue = 0xffffff;
+    /** @type {number} Step increment for the color picker channels. */
     this.colorStep = 32;
+    /** @type {Function|null} Active callback invoked when a color changes. */
     this.colorHandler = null;
+    /** @type {number} Index of the character layer currently being edited. */
     this.currentLayerIndex = 0;
 
     this.showHomeUI();
@@ -73,12 +86,18 @@ class CharacterSelect {
    * Creates the text elements and bars used to display character information.
    */
   createDetailsText() {
+    /** @type {Text} Display for the selected character's name. */
     this.nameText = new Text(144, 10, "", FONTS.shaded);
+    /** @type {Text} Display for the selected character's level. */
     this.levelText = new Text(175, 10, "", FONTS.default);
+    /** @type {Text} Heading for the details panel. */
     this.itemNameText = new Text(144, 34, "", FONTS.default);
+    /** @type {Text} Description body for the details panel. */
     this.itemDescriptionText = new Text(146, 42, "", FONTS.default);
 
+    /** @type {ExperienceBar} Experience progress bar for the character. */
     this.expBar = new ExperienceBar(175, 16, 36, 3);
+    /** @type {SkillBar} Skill level indicator for the character. */
     this.skillBar = new SkillBar(146, 18);
   }
 

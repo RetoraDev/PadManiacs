@@ -147,6 +147,9 @@ class Credits {
     }
   }
 
+  /**
+   * Collects all unique background and banner URLs from local and external songs.
+   */
   collectBackgrounds() {
     this.availableBackgrounds = [];
     
@@ -177,6 +180,9 @@ class Credits {
     console.log(`Found ${this.availableBackgrounds.length} backgrounds for slideshow`);
   }
 
+  /**
+   * Draws a random background image to a canvas and applies it to the background sprite.
+   */
   showNextBackground() {
     if (this.availableBackgrounds.length === 0) return;
     
@@ -273,6 +279,10 @@ class Credits {
     return songCredits;
   }
   
+  /**
+   * Returns the current credits time and beat relative to playback start.
+   * @returns {Object} Object with now (seconds) and beat fields.
+   */
   getSongTime() {
     const elapsed = game.time.now - this.startTime;
     return {
@@ -281,14 +291,29 @@ class Credits {
     };
   }
   
+  /**
+   * Finds the BPM change active at the given beat.
+   * @param {number} beat - Beat position to query.
+   * @returns {Object} BPM change entry with at least a bpm field.
+   */
   getLastBpm(beat) {
     return this.bpmChanges.length ? this.bpmChanges.find((e, i, a) => i + 1 == a.length || a[i + 1].beat >= beat) : { bpm: 120 };
   }
   
+  /**
+   * Finds the BPM change active at the given time in seconds.
+   * @param {number} sec - Time in seconds to query.
+   * @returns {Object} BPM change entry with at least a bpm field.
+   */
   getLastBpmAtSec(sec) {
     return this.bpmChanges.length ? this.bpmChanges.find((e, i, a) => i + 1 == a.length || a[i + 1].sec >= sec) : { bpm: 120 };
   }
   
+  /**
+   * Finds the stop event active at the given beat.
+   * @param {number} beat - Beat position to query.
+   * @returns {Object|null} Stop entry, or null when no stop matches.
+   */
   getLastStop(beat) {
     return this.stops.length ? this.stops.find((e, i, a) => i + 1 == a.length || a[i + 1].beat >= beat) : null;
   }

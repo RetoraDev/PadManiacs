@@ -40,40 +40,61 @@ class Jukebox {
     this.isPlaying = false;
     /** @type {boolean} Whether shuffle mode is active. */
     this.isShuffled = false;
+    /** @type {boolean} Whether the main jukebox menu is visible. */
     this.menuVisible = false;
+    /** @type {boolean} Whether the song list menu is visible. */
     this.songListMenuVisible = false;
+    /** @type {Array} Original song order used to restore after shuffling. */
     this.originalSongOrder = [...this.songs];
     /** @type {string} Active visualizer type ('bars', 'symmetrical', etc.). */
     this.visualizerMode = 'symmetrical';
+    /** @type {number} Seek step size in seconds per action. */
     this.seekSpeed = 1; // seconds per key press
+    /** @type {number} Timestamp of the last seek action. */
     this.lastSeekTime = 0;
+    /** @type {number} Minimum milliseconds between seek actions. */
     this.seekCooldown = 60; // ms between seek actions
+    /** @type {number} Maximum milliseconds between presses for a double press. */
     this.doublePressTimeout = 200; // ms between presses to be considered a double press
     
     // Background system
+    /** @type {Object|null} The currently active background descriptor. */
     this.currentBackground = null;
+    /** @type {Array} Queue of background descriptors waiting to be applied. */
     this.backgroundQueue = [];
+    /** @type {CanvasBackground|null} Canvas background renderer. */
     this.backgroundSprite = null;
+    /** @type {HTMLVideoElement|null} Video element used for video backgrounds. */
     this.videoElement = null;
     
     // Volume tunning
+    /** @type {number} Minimum milliseconds between volume changes. */
     this.volumeCooldown = 100;
+    /** @type {number} Timestamp of the last volume update. */
     this.lastVolumeUpdate = 0;
     
     // Visualizer
+    /** @type {FullScreenAudioVisualizer|null} Active audio visualizer instance. */
     this.visualizer = null;
     
     // LRC system
+    /** @type {Lyrics|null} Synchronized lyrics controller for the current song. */
     this.lyrics = null;
+    /** @type {boolean} Whether the current song has lyrics. */
     this.hasLyrics = false;
     
     // Fullscreen mode
+    /** @type {boolean} Whether the jukebox is in fullscreen mode. */
     this.fullscreenMode = false;
     
     // Button states and timers
+    /** @type {Object<string, number>} Timestamps until each button stays highlighted. */
     this.buttonActiveTimers = {};
+    /** @type {boolean} Whether the left seek button is held down. */
     this.mouseSeekLeftHeld = false;
+    /** @type {boolean} Whether the right seek button is held down. */
     this.mouseSeekRightHeld = false;
+    /** @type {boolean} Whether the user is dragging on the progress bar. */
     this.isMouseSeeking = false;
     
     // Remember playback position
@@ -106,6 +127,7 @@ class Jukebox {
     this.setupLyrics();
     
     // Add navigation hint
+    /** @type {NavigationHint} On-screen hint bar with contextual button labels. */
     this.navigationHint = new NavigationHint('jukebox');
     
     // Load first song
@@ -115,16 +137,24 @@ class Jukebox {
     addonManager.executeStateBehaviors(this.constructor.name, this);
   }
 
+  /**
+   * Creates the background canvas and the hidden video element for video backgrounds.
+   */
   setupBackground() {
+    /** @type {CanvasBackground} Canvas background renderer. */
     this.backgroundSprite = new CanvasBackground(0, 0);
     this.backgroundSprite.alpha = 0.4;
     
     // Create video element for background videos
+    /** @type {HTMLVideoElement} Muted looping video used for video backgrounds. */
     this.videoElement = document.createElement("video");
     this.videoElement.muted = true;
     this.videoElement.loop = true;
   }
 
+  /**
+   * Stops menu background music and creates the main audio element with its event handlers.
+   */
   setupAudioPlayer() {
     if (backgroundMusic) {
       backgroundMusic.stop();
@@ -148,38 +178,52 @@ class Jukebox {
     });
   }
 
+  /**
+   * Builds the jukebox HUD: window manager, banner, metadata, progress bar and labels.
+   */
   setupUI() {
     // Window manager
+    /** @type {WindowManager} Manages popup windows and their focus. */
     this.windowManager = new WindowManager();
     
     // Background gradient for readability
+    /** @type {Phaser.Graphics} Dark strip behind the playback controls. */
     this.uiBackground = game.add.graphics(0, 0);
     this.uiBackground.beginFill(0x000000, 0.7);
     this.uiBackground.drawRect(0, 100, game.width, 40);
     this.uiBackground.endFill();
     
     // Song banner
+    /** @type {CanvasBackground} Canvas rendering the current song banner. */
     this.bannerSprite = new CanvasBackground(4, 4);
     
     // Song metadata
+    /** @type {Text} Song title label. */
     this.songTitle = new Text(102, 4, "", FONTS.shaded);
+    /** @type {Text} Song artist label. */
     this.songArtist = new Text(104, 14, "", FONTS.default);
+    /** @type {Text} Chart author credit label. */
     this.songCredit = new Text(104, 24, "", FONTS.default);
     
     // Playback time displays
+    /** @type {Text} Elapsed playback time label. */
     this.currentTimeText = new Text(4, 104, "0:00", FONTS.default);
+    /** @type {Text} Total duration label. */
     this.durationText = new Text(240 - 4, 104, "0:00", FONTS.default);
     this.durationText.anchor.x = 1;
     
     // Progress bar
+    /** @type {Phaser.Graphics} Background track of the progress bar. */
     this.progressBarBg = game.add.graphics(24, 106);
     this.progressBarBg.lineStyle(2, 0x666666, 1);
     this.progressBarBg.moveTo(0, 0);
     this.progressBarBg.lineTo(188, 0);
     
+    /** @type {Phaser.Graphics} Filled portion of the progress bar. */
     this.progressBar = game.add.graphics(24, 106);
     
     // Mouse interactivity for progress bar
+    /** @type {Phaser.Sprite} Invisible hit area for progress bar mouse seeking. */
     this.progressBarInteractive = game.add.sprite(24, 104);
     this.progressBarInteractive.width = 188;
     this.progressBarInteractive.height = 6;
@@ -199,20 +243,26 @@ class Jukebox {
     this.createPlaybackControls();
     
     // Create lyrics display
+    /** @type {Text} Current lyric line display. */
     this.lyricsText = new Text(game.width / 2, 64, "", FONTS.default_stroke);
     this.lyricsText.anchor.set(0.5);
     this.lyricsText.visible = true; // Always visible
     
     // Shuffle Label
+    /** @type {Text} Temporary label showing shuffle state. */
     this.shuffleLabel = new Text(5, 90, "");
     this.shuffleLabel.visible = false;
     
     // Volume Label
+    /** @type {Text} Temporary label showing volume state. */
     this.volumeLabel = new Text(game.width - 5, 90, "");
     this.volumeLabel.visible = false;
     this.volumeLabel.anchor.x = 1;
   }
   
+  /**
+   * Registers mouse wheel seeking when the mouse input manager is available.
+   */
   setupWheelSeek() {
     if (mouse) {
       mouse.onWheel.add((direction) => {
@@ -229,6 +279,9 @@ class Jukebox {
     }
   }
 
+  /**
+   * Creates the clickable playback control sprites and wires their mouse handlers.
+   */
   createPlaybackControls() {
     const centerX = game.width / 2;
     const yPos = 90;
@@ -256,38 +309,45 @@ class Jukebox {
     let currentX = startX;
     
     // Visualization button (leftmost)
+    /** @type {Phaser.Sprite} Button cycling the visualizer mode. */
     this.visualizationButton = game.add.sprite(currentX + buttonWidths.visualization/2, yPos, "ui_jukebox_visualization", 0);
     this.visualizationButton.anchor.set(0.5);
     currentX += buttonWidths.visualization + buttonSpacing;
     
     // Left skip button
+    /** @type {Phaser.Sprite} Button returning to the previous song. */
     this.skipLeftButton = game.add.sprite(currentX + buttonWidths.skip/2, yPos, "ui_jukebox_skip", 0);
     this.skipLeftButton.anchor.set(0.5);
     this.skipLeftButton.scale.x = -1; // Flip horizontally for left arrow
     currentX += buttonWidths.skip + buttonSpacing;
     
     // Left seek button
+    /** @type {Phaser.Sprite} Button seeking backward through the song. */
     this.seekLeftButton = game.add.sprite(currentX + buttonWidths.seek/2, yPos, "ui_jukebox_seek", 0);
     this.seekLeftButton.anchor.set(0.5);
     this.seekLeftButton.scale.x = -1; // Flip horizontally for left arrow
     currentX += buttonWidths.seek + buttonSpacing;
     
     // Pause/Play toggle button (center) - larger button
+    /** @type {Phaser.Sprite} Button toggling playback pause state. */
     this.pauseButton = game.add.sprite(currentX + buttonWidths.pause/2, yPos, "ui_jukebox_pause_toggle", 0);
     this.pauseButton.anchor.set(0.5);
     currentX += buttonWidths.pause + buttonSpacing;
     
     // Right seek button
+    /** @type {Phaser.Sprite} Button seeking forward through the song. */
     this.seekRightButton = game.add.sprite(currentX + buttonWidths.seek/2, yPos, "ui_jukebox_seek", 0);
     this.seekRightButton.anchor.set(0.5);
     currentX += buttonWidths.seek + buttonSpacing;
     
     // Right skip button
+    /** @type {Phaser.Sprite} Button advancing to the next song. */
     this.skipRightButton = game.add.sprite(currentX + buttonWidths.skip/2, yPos, "ui_jukebox_skip", 0);
     this.skipRightButton.anchor.set(0.5);
     currentX += buttonWidths.skip + buttonSpacing;
     
     // Menu button (rightmost)
+    /** @type {Phaser.Sprite} Button opening the jukebox menu. */
     this.menuButton = game.add.sprite(currentX + buttonWidths.menu/2, yPos, "ui_jukebox_menu", 0);
     this.menuButton.anchor.set(0.5);
     
@@ -338,7 +398,11 @@ class Jukebox {
     });
   }
 
+  /**
+   * Creates the fullscreen audio visualizer bound to the audio element.
+   */
   setupVisualizer() {
+    /** @type {FullScreenAudioVisualizer} Fullscreen visualizer for the audio element. */
     this.visualizer = new FullScreenAudioVisualizer(this.audioElement, {
       visualizationType: this.visualizerMode,
       barColor: 0x76fcde,
@@ -352,6 +416,9 @@ class Jukebox {
     });
   }
 
+  /**
+   * Loads or clears the synchronized lyrics for the current song.
+   */
   setupLyrics() {
     // Check if current song has lyrics
     if (this.currentSong.lyrics) {
@@ -381,6 +448,11 @@ class Jukebox {
     }
   }
 
+  /**
+   * Builds a stable key identifying a song for saved playback positions.
+   * @param {Object} song - Song object to identify.
+   * @returns {string} Unique key for the song.
+   */
   getSongKey(song) {
     // Create unique key for song
     if (song.folderName) {
@@ -397,6 +469,9 @@ class Jukebox {
     return `unknown_${Date.now()}`;
   }
 
+  /**
+   * Clears the remembered playback position for the current song.
+   */
   resetPlaybackPosition() {
     if (this.audioElement && this.currentSong) {
       const songKey = this.getSongKey(this.currentSong);
@@ -404,6 +479,9 @@ class Jukebox {
     }
   }
   
+  /**
+   * Saves the current audio playback position for the current song.
+   */
   savePlaybackPosition() {
     if (this.audioElement && this.currentSong) {
       const songKey = this.getSongKey(this.currentSong);
@@ -411,6 +489,10 @@ class Jukebox {
     }
   }
 
+  /**
+   * Gets the remembered playback position for the current song, or zero.
+   * @returns {number} Saved time in seconds.
+   */
   loadPlaybackPosition() {
     if (this.currentSong) {
       const songKey = this.getSongKey(this.currentSong);
@@ -462,6 +544,9 @@ class Jukebox {
     this.play();
   }
 
+  /**
+   * Refreshes the song title, artist, credit and banner display from the current song.
+   */
   updateSongDisplay() {
     const song = this.currentSong;
     
@@ -482,6 +567,9 @@ class Jukebox {
     }
   }
 
+  /**
+   * Clears the background canvas and draws the current song's background media.
+   */
   updateBackground() {
     // TODO: Implement background videos correctly 
     
@@ -506,15 +594,22 @@ class Jukebox {
       //this.videoElement.play();
       
       // Update video frame periodically
+      /** @type {number} Timestamp of the last video frame update. */
       this.lastVideoUpdate = game.time.now;
     }
   }
 
+  /**
+   * Updates the total duration label from the audio element.
+   */
   updateDurationDisplay() {
     const duration = this.audioElement.duration;
     this.durationText.write(TimeUtils.formatTime(duration));
   }
 
+  /**
+   * Redraws the progress bar fill based on the audio element's current time.
+   */
   updateProgressBar() {
     const currentTime = this.audioElement.currentTime;
     const duration = this.audioElement.duration;
@@ -530,11 +625,17 @@ class Jukebox {
     this.progressBar.lineTo(barWidth, 0);
   }
 
+  /**
+   * Updates the elapsed time label from the audio element.
+   */
   updateTimeDisplay() {
     const currentTime = this.audioElement.currentTime;
     this.currentTimeText.write(TimeUtils.formatTime(currentTime));
   }
 
+  /**
+   * Shows or hides HUD elements according to the current fullscreen mode.
+   */
   updateFullscreenMode() {
     if (this.fullscreenMode) {
       // Fullscreen mode: background alpha 1, hide UI elements except lyrics
@@ -582,11 +683,17 @@ class Jukebox {
     this.lyricsText.visible = true;
   }
 
+  /**
+   * Toggles fullscreen mode and refreshes the HUD visibility.
+   */
   toggleFullscreen() {
     this.fullscreenMode = !this.fullscreenMode;
     this.updateFullscreenMode();
   }
 
+  /**
+   * Refreshes the playback control frames from active timers and input state.
+   */
   updateButtonStates() {
     const currentTime = game.time.now;
     
@@ -611,6 +718,9 @@ class Jukebox {
     this.visualizationButton.frame = this.buttonActiveTimers.visualization > currentTime ? 1 : 0;
   }
   
+  /**
+   * Hides the temporary volume label after it has been shown for a second.
+   */
   updateVolumeLabel() {
     // Hide volume label
     if (this.volumeLabel.visible && game.time.now - this.lastVolumeUpdate >= 1000) {
@@ -618,6 +728,11 @@ class Jukebox {
     }
   }
 
+  /**
+   * Marks a playback button as active for a short highlight duration.
+   * @param {string} buttonName - Key of the button timer to set.
+   * @param {number} [duration=100] - Highlight duration in milliseconds.
+   */
   setButtonActive(buttonName, duration = 100) {
     this.buttonActiveTimers[buttonName] = game.time.now + duration;
   }
@@ -755,6 +870,9 @@ class Jukebox {
     this.audioElement.currentTime = newTime;
   }
   
+  /**
+   * Seeks the audio element to the position under the mouse pointer on the progress bar.
+   */
   seekToMousePosition() {
     if (!this.audioElement || !this.audioElement.duration || !TimeUtils.isValidTime(this.audioElement.duration)) {
       return;

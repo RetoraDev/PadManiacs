@@ -34,6 +34,10 @@
     [ pendingChanges | Object | Staged keyboard and gamepad mapping edits. ]
     [ notifications | Array | Notifications currently queued for display. ]
     [ notificationContainer | Phaser.Group | Container holding notification sprites. ]
+    [ _pendingPlayerKey | string | Player key currently being remapped for conflict resolution. ]
+    [ _pendingMappingKey | string | Mapping key currently being remapped for conflict resolution. ]
+    [ _pendingIndex | number | Alternate binding index currently being remapped. ]
+    [ waitOverlayElements | Object|null | Handles and cleanup callback for the active wait overlay. ]
     [/table]
 
 

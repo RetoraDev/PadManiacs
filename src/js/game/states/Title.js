@@ -118,6 +118,7 @@ class Title {
     gamepad.update();
 
     if (this.introEnded && !this.outroStarted && (mouse.pressed.left || gamepad.pressed.any)) {
+      /** @type {boolean} Whether the logo outro animation has started */
       this.outroStarted = true;
       this.text.alpha = 0;
       
