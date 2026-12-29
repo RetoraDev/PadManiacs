@@ -167,10 +167,27 @@ class Window extends Phaser.Sprite {
     });
     this.addChild(itemText);
     
-    const itemValueText = new Text(this.size.width * 8 -8 - 4, 0, valueText, {
-      ...FONTS[this.font],
-      tint: this.fontTint
-    });
+    const itemValueText = (() => {
+      if (typeof valueText === 'string' && valueText.length) {
+        const resource = window.gameResources.find(res => res.key === valueText);
+        
+        const x = this.size.width * 8 -8 - 4;
+        const y = 0;
+        
+        if (resource) {
+          const sprite = game.add.sprite(x, y, valueText);
+          sprite.animations.add('anim', null, 8, 8).play();
+          return sprite;
+        }
+        
+        return new Text(x, y, valueText, {
+          ...FONTS[this.font],
+          tint: this.fontTint
+        });
+      } else {
+        return game.add.sprite();
+      }
+    })();
     itemValueText.anchor.x = 1;
     itemText.addChild(itemValueText);
     

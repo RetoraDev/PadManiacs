@@ -4727,12 +4727,6 @@ class Editor {
     
     const { now, beat } = this.getCurrentTime();
     
-    this.chartRenderer.render(now, beat);
-    this.updateBgPreview(now, beat);
-    
-    if (this.stepGenWM) {
-      this.stepGenWM.update();
-    }
     if (notifications.notificationWindow) notifications.notificationWindow.bringToTop();
 
     if (this.currentScreen === "metadata") {
@@ -4747,6 +4741,13 @@ class Editor {
       updateIconTint(this.lrcIcon, this.files.lyrics && this.files.lyrics.length);
       updateIconTint(this.extraIcon, this.files.extra && Object.entries(this.files.extra).length);
     } else if (this.currentScreen === "chartEdit") {
+      this.chartRenderer.render(now, beat);
+      this.updateBgPreview(now, beat);
+      
+      if (this.stepGenWM) {
+        this.stepGenWM.update();
+      }
+      
       this.handleChartEditInput();
       this.icons.visible = false;
       this.lyricsText.visible = this.isPlaying;

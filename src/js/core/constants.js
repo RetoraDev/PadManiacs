@@ -48,6 +48,14 @@ const FONTS = {
     fontHeight: 8,
     autoUpperCase: false
   },
+  default_bg: {
+    credit: COPYRIGHT,
+    font: "font_default_bg",
+    fontMap: DEFAULT_FONT_MAP.replace(' ', '␣'),
+    fontWidth: 5,
+    fontHeight: 8,
+    autoUpperCase: false
+  },
   bold: {
     credit: __("From TIC-80 tiny computer. Copyright (c) 2017-2023 Vadim Grigoruk @nesbox // grigoruk@gmail.com||De la mini computadora TIC-80. Copyright (c) 2017-2023 Vadim Grigoruk @nesbox // grigoruk@gmail.com"),
     font: "font_bold",
@@ -115,7 +123,7 @@ const FONTS = {
 };
 
 /** @type {array} Available UI window panels */
-const WINDOW_PANELS = ["1", "2", "3", "4", "5"];
+const WINDOW_PANELS = ["1", "2", "3", "4", "5", "6"];
 
 /** @type {Object} Predefined navigation hint presets for each screen */
 const NAVIGATION_HINT_PRESETS = {

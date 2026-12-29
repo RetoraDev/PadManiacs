@@ -70,8 +70,10 @@ class Jukebox {
     // Volume tunning
     /** @type {number} Minimum milliseconds between volume changes. */
     this.volumeCooldown = 100;
-    /** @type {number} Timestamp of the last volume update. */
+    /** @type {number} Timestamp of the last volume update. Used to calculate time before hinding the volume label. */
     this.lastVolumeUpdate = 0;
+    /** @type {number} Timestamp of the last shuffe update. Used to calculate time before hinding the shuffe label. */
+    this.lastShuffleUpdate = 0;
     
     // Visualizer
     /** @type {FullScreenAudioVisualizer|null} Active audio visualizer instance. */
@@ -186,7 +188,7 @@ class Jukebox {
     /** @type {WindowManager} Manages popup windows and their focus. */
     this.windowManager = new WindowManager();
     
-    // Background gradient for readability
+    // Background for readability
     /** @type {Phaser.Graphics} Dark strip behind the playback controls. */
     this.uiBackground = game.add.graphics(0, 0);
     this.uiBackground.beginFill(0x000000, 0.7);
@@ -250,12 +252,12 @@ class Jukebox {
     
     // Shuffle Label
     /** @type {Text} Temporary label showing shuffle state. */
-    this.shuffleLabel = new Text(5, 90, "");
+    this.shuffleLabel = new Text(5, 90, "", FONTS.default_bg);
     this.shuffleLabel.visible = false;
     
     // Volume Label
     /** @type {Text} Temporary label showing volume state. */
-    this.volumeLabel = new Text(game.width - 5, 90, "");
+    this.volumeLabel = new Text(game.width - 5, 90, "", FONTS.default_bg);
     this.volumeLabel.visible = false;
     this.volumeLabel.anchor.x = 1;
   }
@@ -717,16 +719,6 @@ class Jukebox {
     // Update visualization button based on active timer
     this.visualizationButton.frame = this.buttonActiveTimers.visualization > currentTime ? 1 : 0;
   }
-  
-  /**
-   * Hides the temporary volume label after it has been shown for a second.
-   */
-  updateVolumeLabel() {
-    // Hide volume label
-    if (this.volumeLabel.visible && game.time.now - this.lastVolumeUpdate >= 1000) {
-      this.volumeLabel.visible = false;
-    }
-  }
 
   /**
    * Marks a playback button as active for a short highlight duration.
@@ -747,21 +739,21 @@ class Jukebox {
     
     newVolume = Phaser.Math.clamp(newVolume, 0, 100);
     
+    Account.settings.volume = newVolume;
+    saveAccount();
+      
+    this.audioElement.volume = newVolume / 100;
+      
     if (newVolume !== currentVolume) {
-      Account.settings.volume = newVolume;
-      saveAccount();
-      
-      this.audioElement.volume = newVolume / 100;
-      
-      const volumeText = newVolume > 0 ? `${newVolume}%` : __("(MUTE|SILENCIADO)");
-      this.volumeLabel.write(__(`(VOLUME|VOLUMEN): ${volumeText}`));
-      
-      this.volumeLabel.visible = true;
-      this.lastVolumeUpdate = game.time.now;
+      const volumeText = newVolume > 0 ? `${newVolume}%` : __("(MUTED|SILENCIADO)");
+      this.volumeLabel.write(__(`(VOLUME|VOLUMEN):␣${volumeText}`));
     }
+    
+    this.volumeLabel.visible = true;
+    this.lastVolumeUpdate = game.time.now;
   }
 
-/**
+  /**
    * Starts playback of the audio element and flips the isPlaying flag.
    */
   play() {
@@ -847,9 +839,8 @@ class Jukebox {
     // Show shuffle state label
     this.shuffleLabel.visible = true;
     
-    this.shuffleLabel.write(__(`(SHUFFLE|ALEATORIO): ${this.isShuffled ? 'ON' : 'OFF'}`));
-
-    game.time.events.add(1500, () => this.shuffleLabel.visible = false);
+    this.shuffleLabel.write(__(`(SHUFFLE|ALEATORIO):␣${this.isShuffled ? 'ON' : 'OFF'}`));
+    this.lastShuffleUpdate = game.time.now;
   }
 
   /**
@@ -878,12 +869,12 @@ class Jukebox {
       return;
     }
     
-    const pointer = mouse.pointer;
+    const pointer = game.input.activePointer;
     
     // Calculate click position relative to progress bar
     const barStartX = 24;
     const barEndX = 24 + 188;
-    const mouseX = pointer.worldX;
+    const mouseX = pointer.x;
     
     // Clamp to bar bounds
     const clampedX = Math.max(barStartX, Math.min(barEndX, mouseX));
@@ -929,7 +920,7 @@ class Jukebox {
     menuBg.drawRect(0, 0, game.width, game.height);
     menuBg.endFill();
     
-    const menu = this.windowManager.createWindow(3, 1, 24, 15, "1");
+    const menu = this.windowManager.createWindow(3, 1, 24, 15, "6");
     
     // Add all songs to the menu
     this.songs.forEach((song, index) => {
@@ -938,27 +929,23 @@ class Jukebox {
       
       menu.addItem(
         title,
-        isCurrent ? "NOW PLAYING" : "",
+        isCurrent ? "ui_jukebox_now_playing" : "",
         () => {
           if (index !== this.currentIndex) {
             this.loadSong(index);
           }
           menu.destroy();
           menuBg.destroy();
-          setTimeout(() => this.songListMenuVisible = false);
+          game.time.events.add(0, () => this.songListMenuVisible = false);
         },
-        { 
-          song: song, 
-          index: index,
-          bgcolor: isCurrent ? '#9b59b6' : 'brown'
-        }
+        false
       );
     });
     
     menu.onCancel.add(() => {
       menu.destroy();
       menuBg.destroy();
-      setTimeout(() => this.songListMenuVisible = false);
+      game.time.events.add(0, () => this.songListMenuVisible = false);
     });
     
     // Set initial selection to current song
@@ -986,7 +973,8 @@ class Jukebox {
       menuBg.endFill();
     }
     
-    const menu = this.windowManager.createWindow(20, 4, 9, 8, "1");
+    const menu = this.windowManager.createWindow(20.5, 6.5, 9, 6, "6");
+    menu.fontTint = 0xffffff;
     
     menu.addItem(__("Song List||Playlist"), ">", () => {
       menu.destroy();
@@ -1003,7 +991,7 @@ class Jukebox {
       setTimeout(() => this.menuVisible = false);
     }, true);
     
-    menu.addItem(__("< Exit Jukebox||< Volver"), "", () => {
+    menu.addItem(__("Exit Jukebox||Salir al título"), "", () => {
       this.exitJukebox();
     });
     
@@ -1047,10 +1035,10 @@ class Jukebox {
       this.visualizer.update();
     }
     
+    this.updateLabelsDisplay();
     this.updateDurationDisplay();
     this.updateButtonStates();
     this.updateLyrics();
-    this.updateVolumeLabel();
     
     // Update video background if playing
     if (this.videoElement.src && this.videoElement.readyState >= 2) {
@@ -1063,6 +1051,21 @@ class Jukebox {
     }
     
     this.handleInput();
+  }
+  
+  /**
+   * Hides volume and shuffle labels when their time expire
+   */
+  updateLabelsDisplay() {
+    // Hide shuffle label
+    if (this.shuffleLabel.visible && game.time.now - this.lastShuffleUpdate > 1500) {
+      this.shuffleLabel.visible = false;
+    }
+    
+    // Hide volume label
+    if (this.volumeLabel.visible && game.time.now - this.lastVolumeUpdate >= 1000) {
+      this.volumeLabel.visible = false;
+    }
   }
 
   /**
@@ -1103,11 +1106,6 @@ class Jukebox {
     // Visualizer mode change (Select button)
     if (gamepad.pressed.select) {
       this.changeVisualizerMode();
-    }
-    
-    // Shuffle toggle (Double press Select)
-    if (gamepad.pressed.select && currentTime - this.lastSelectPress < this.doublePressTimeout) {
-      this.toggleShuffle();
     }
     
     // Menu (Start button)
@@ -1170,14 +1168,6 @@ class Jukebox {
     
     if (gamepad.pressed.right) {
       this.lastRightPress = currentTime;
-    }
-    
-    if (gamepad.pressed.select) {
-      this.lastSelectPress = currentTime;
-    }
-    
-    if (gamepad.pressed.b) {
-      this.lastBPress = currentTime;
     }
   }
 

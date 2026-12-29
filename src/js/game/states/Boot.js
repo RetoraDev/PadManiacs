@@ -495,6 +495,13 @@ class Boot {
         frameHeight: 9
       },
       {
+        key: "ui_jukebox_now_playing",
+        url: "ui/jukebox_now_playing.png",
+        type: "spritesheet",
+        frameWidth: 11,
+        frameHeight: 6
+      },
+      {
         key: "ui_addon_no_image",
         url: "ui/addon_no_image.png",
       },

@@ -2102,7 +2102,6 @@ class Play {
       game.tweens.removeFrom(this.hudFlashShape);
       game.tweens.removeFrom(this.hudFlashShape.scale);
     }
-
     
     if (this.audio && this.audioEndListener) {
       this.audio.removeEventListener("ended", this.audioEndListener);

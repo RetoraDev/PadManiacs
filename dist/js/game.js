@@ -5,7 +5,7 @@
  * 
  * Source: https://github.com/RetoraDev/PadManiacs
  * Version: v1.3.0
- * Build: 12/24/2026, 6:20:25 PM
+ * Build: 12/29/2026, 10:38:23 AM
  * Platform: Web
  * Debug: false
  * Minified: false
@@ -175,6 +175,14 @@ const FONTS = {
     fontHeight: 8,
     autoUpperCase: false
   },
+  default_bg: {
+    credit: COPYRIGHT,
+    font: "font_default_bg",
+    fontMap: DEFAULT_FONT_MAP.replace(' ', '␣'),
+    fontWidth: 5,
+    fontHeight: 8,
+    autoUpperCase: false
+  },
   bold: {
     credit: __("From TIC-80 tiny computer. Copyright (c) 2017-2023 Vadim Grigoruk @nesbox // grigoruk@gmail.com||De la mini computadora TIC-80. Copyright (c) 2017-2023 Vadim Grigoruk @nesbox // grigoruk@gmail.com"),
     font: "font_bold",
@@ -242,7 +250,7 @@ const FONTS = {
 };
 
 /** @type {array} Available UI window panels */
-const WINDOW_PANELS = ["1", "2", "3", "4", "5"];
+const WINDOW_PANELS = ["1", "2", "3", "4", "5", "6"];
 
 /** @type {Object} Predefined navigation hint presets for each screen */
 const NAVIGATION_HINT_PRESETS = {
@@ -7456,9 +7464,13 @@ class AchievementsManager {
     this.newAchievements = [];
 
     // Time tracking properties
+    /** @type {?number} Interval ID for the periodic time tracking */
     this.timeUpdateInterval = null;
+    /** @type {?number} Session start timestamp in milliseconds */
     this.sessionStartTime = null;
+    /** @type {?number} Timestamp of the last stats update */
     this.lastUpdateTime = null;
+    /** @type {boolean} Whether time tracking is currently active */
     this.isTracking = false;
   }
 
@@ -8901,10 +8913,27 @@ class Window extends Phaser.Sprite {
     });
     this.addChild(itemText);
     
-    const itemValueText = new Text(this.size.width * 8 -8 - 4, 0, valueText, {
-      ...FONTS[this.font],
-      tint: this.fontTint
-    });
+    const itemValueText = (() => {
+      if (typeof valueText === 'string' && valueText.length) {
+        const resource = window.gameResources.find(res => res.key === valueText);
+        
+        const x = this.size.width * 8 -8 - 4;
+        const y = 0;
+        
+        if (resource) {
+          const sprite = game.add.sprite(x, y, valueText);
+          sprite.animations.add('anim', null, 8, 8).play();
+          return sprite;
+        }
+        
+        return new Text(x, y, valueText, {
+          ...FONTS[this.font],
+          tint: this.fontTint
+        });
+      } else {
+        return game.add.sprite();
+      }
+    })();
     itemValueText.anchor.x = 1;
     itemText.addChild(itemValueText);
     
@@ -9274,6 +9303,9 @@ class Window extends Phaser.Sprite {
     this.updateScrollBar();
   }
 
+  /**
+   * Plays the UI navigation sound when enabled.
+   */
   playNavSound() {
     ENABLE_UI_SFX && Audio.play('ui_nav');
   }
@@ -9430,15 +9462,21 @@ class WindowManager {
     /** @type {Window} Window that currently receives navigation input */
     this.focusedWindow = null;
     
+    /** @type {Object} Gamepad instance used for navigation */
     this.gamepad = gamepad;
 
     // Track input states to prevent repeated inputs
+    /** @type {?number} Timestamp of the first press used for cooldown timing */
     this.firstPressTime = undefined;
+    /** @type {number} Timestamp of the last processed press */
     this.lastPress = 0;
     
     // Mouse state
+    /** @type {object} Previous mouse position snapshot */
     this.previousMousePosition = { x: 0, y: 0 };
+    /** @type {object|null} Previous mouse target */
     this.previousMouseTarget = null;
+    /** @type {object|null} Current mouse target under the window */
     this.mouseTarget = null;
   }
 
@@ -10169,6 +10207,10 @@ class DialogWindow extends Phaser.Sprite {
     this.updateButtonSelection();
   }
 
+  /**
+   * Decrements the selected button on the left.
+   * @returns {void}
+   */
   onLeftPressed() {
     if (!this.isActive) return;
     
@@ -10177,6 +10219,10 @@ class DialogWindow extends Phaser.Sprite {
     ENABLE_UI_SFX && Audio.play('ui_nav');
   }
 
+  /**
+   * Increments the selected button on the right.
+   * @returns {void}
+   */
   onRightPressed() {
     if (!this.isActive) return;
     
@@ -10185,6 +10231,10 @@ class DialogWindow extends Phaser.Sprite {
     ENABLE_UI_SFX && Audio.play('ui_nav');
   }
 
+  /**
+   * Scrolls text up when the text is scrollable.
+   * @returns {void}
+   */
   onUpPressed() {
     if (!this.isActive || !this.enableTextScroll) return;
     
@@ -10194,6 +10244,10 @@ class DialogWindow extends Phaser.Sprite {
     }
   }
 
+  /**
+   * Scrolls text down when the text is scrollable.
+   * @returns {void}
+   */
   onDownPressed() {
     if (!this.isActive || !this.enableTextScroll) return;
     
@@ -10203,12 +10257,20 @@ class DialogWindow extends Phaser.Sprite {
     }
   }
 
+  /**
+   * Confirms the selected button.
+   * @returns {void}
+   */
   onAPressed() {
     if (!this.isActive) return;
     
     this.confirm();
   }
 
+  /**
+   * Cancels the dialog.
+   * @returns {void}
+   */
   onBPressed() {
     if (!this.isActive) return;
     
@@ -11493,6 +11555,9 @@ class FuturisticLines extends Phaser.Sprite {
     this.drawLines();
   }
 
+  /**
+   * Creates and registers a new animated line with randomized position, speed, color, and direction state.
+   */
   spawnLine() {
     const startY = game.rnd.integerInRange(10, game.height - 10);
     const color = game.rnd.pick(this.lineColors);
@@ -11517,6 +11582,9 @@ class FuturisticLines extends Phaser.Sprite {
     this.lines.push(line);
   }
 
+  /**
+   * Advances every active line, trims old tail points, and deactivates lines that expire or leave the viewport.
+   */
   updateLines() {
     for (let i = this.lines.length - 1; i >= 0; i--) {
       const line = this.lines[i];
@@ -11558,6 +11626,10 @@ class FuturisticLines extends Phaser.Sprite {
     }
   }
 
+  /**
+   * Alternates a line between straight and angled direction states.
+   * @param {Object} line - The line object whose direction should change
+   */
   changeLineDirection(line) {
     line.lastDirectionChange = line.age;
     
@@ -11576,6 +11648,9 @@ class FuturisticLines extends Phaser.Sprite {
     }
   }
 
+  /**
+   * Clears the graphics surface and redraws every active line.
+   */
   drawLines() {
     this.graphics.clear();
     
@@ -11587,6 +11662,10 @@ class FuturisticLines extends Phaser.Sprite {
     }
   }
 
+  /**
+   * Draws the fading tail segments along a line's recorded points.
+   * @param {Object} line - The line object to draw
+   */
   drawTail(line) {
     const points = line.points;
     
@@ -11603,6 +11682,10 @@ class FuturisticLines extends Phaser.Sprite {
     }
   }
 
+  /**
+   * Draws the bright center cap at the head of a line.
+   * @param {Object} line - The line object to draw
+   */
   drawCap(line) {
     if (line.points.length === 0) return;
     
@@ -12788,6 +12871,9 @@ class TextInput extends Phaser.Sprite {
     }
   }
   
+  /**
+   * Clears the input text and resets the cursor.
+   */
   clear() {
     this.text = "";
     this.currentIndex = 0;
@@ -12999,12 +13085,20 @@ class NumberInput extends TextInput {
     this.decimals = config.decimals;
     /** @type {number} Minimum granularity for value changes */
     this.step = baseStep;
+    /** @type {number} Number of decimal places implied by the step */
     this.stepPrecision = this._countDecimals(baseStep, config.decimals);
 
+    /** @type {number} Current cursor position within the text */
     this.currentIndex = this.text.length;
     this.updateCursor();
   }
 
+  /**
+   * Computes how many decimal places the step implies.
+   * @param {number} step - Step value
+   * @param {number} decimals - Configured decimal count
+   * @returns {number} Maximum implied decimal count
+   */
   _countDecimals(step, decimals) {
     let d = decimals || 0;
     const s = String(step);
@@ -13017,6 +13111,11 @@ class NumberInput extends TextInput {
     return d;
   }
 
+  /**
+   * Formats a number using the configured decimal count.
+   * @param {number} value - Numeric value to format
+   * @returns {string} Formatted text
+   */
   formatValue(value) {
     if (this.decimals > 0) {
       let text = value.toFixed(this.decimals).replace(/0+$/, '').replace(/\.$/, '');
@@ -13026,6 +13125,12 @@ class NumberInput extends TextInput {
     return Math.round(value).toString();
   }
 
+  /**
+   * Formats a number with a fixed decimal count.
+   * @param {number} value - Numeric value to format
+   * @param {number} decimals - Decimal count to use
+   * @returns {string} Formatted text
+   */
   formatWithDecimals(value, decimals) {
     const d = Math.max(0, Math.min(12, decimals));
     let text = value.toFixed(d);
@@ -13033,6 +13138,11 @@ class NumberInput extends TextInput {
     return text;
   }
 
+  /**
+   * Snaps a numeric value to the nearest multiple of the configured step.
+   * @param {number} value - Value to snap
+   * @returns {number} Snapped value
+   */
   snapToStep(value) {
     if (!isFinite(value)) return this.min;
     const step = this.step || 1;
@@ -13054,6 +13164,10 @@ class NumberInput extends TextInput {
     return Math.min(this.max, Math.max(this.min, value));
   }
 
+  /**
+   * Returns the index of the first digit in the current text.
+   * @returns {number} First digit index, or 0 if none
+   */
   getFirstDigitIndex() {
     for (let i = 0; i < this.text.length; i++) {
       if (/[0-9]/.test(this.text[i])) return i;
@@ -13061,6 +13175,10 @@ class NumberInput extends TextInput {
     return 0;
   }
 
+  /**
+   * Returns the index of the last digit in the current text.
+   * @returns {number} Last digit index, or 0 if none
+   */
   getLastDigitIndex() {
     for (let i = this.text.length - 1; i >= 0; i--) {
       if (/[0-9]/.test(this.text[i])) return i;
@@ -13068,10 +13186,20 @@ class NumberInput extends TextInput {
     return 0;
   }
 
+  /**
+   * Clamps the cursor index to the current text length.
+   * @returns {void}
+   */
   clampCursor() {
     this.currentIndex = Math.max(0, Math.min(this.currentIndex, this.text.length));
   }
 
+  /**
+   * Returns the decimal exponent of the digit at the given index.
+   * @param {number} index - Index of the digit to inspect
+   * @param {string} [text] - Text to inspect, defaults to the current text
+   * @returns {number|null} Exponent for the digit, or null when invalid
+   */
   getExponentAt(index, text) {
     const t = text || this.text;
     if (index == null || index < 0 || index >= t.length || !/[0-9]/.test(t[index])) return null;
@@ -13084,6 +13212,12 @@ class NumberInput extends TextInput {
     return null;
   }
 
+  /**
+   * Returns the index of the digit at the given decimal exponent.
+   * @param {number} exp - Exponent to look up
+   * @param {string} [text] - Text to inspect, defaults to the current text
+   * @returns {number|null} Digit index, or null when invalid
+   */
   getIndexForExponent(exp, text) {
     const t = text || this.text;
     if (exp == null) return null;
@@ -13099,6 +13233,12 @@ class NumberInput extends TextInput {
     return null;
   }
 
+  /**
+   * Finds the digit index whose exponent is closest to the given exponent.
+   * @param {number} exp - Target exponent
+   * @param {string} [text] - Text to inspect, defaults to the current text
+   * @returns {number|null} Closest digit index, or the last digit index
+   */
   getNearestIndexForExponent(exp, text) {
     const t = text || this.text;
     let best = null;
@@ -13146,6 +13286,11 @@ class NumberInput extends TextInput {
     this.updateCursor();
   }
 
+  /**
+   * Inserts a character at the cursor, handling decimal point placement.
+   * @param {string} input - Character to insert
+   * @returns {void}
+   */
   insertCharacter(input) {
     if (input === '.') {
       const moved = this.moveDecimalPoint();
@@ -13166,10 +13311,19 @@ class NumberInput extends TextInput {
     this.afterEdit();
   }
 
+  /**
+   * Determines whether the current text represents absolute zero.
+   * @returns {boolean} True when the text is just a zero or -0
+   */
   isAbsoluteZero() {
     return this.text.length > 0 && parseFloat(this.text) === 0 && !/[1-9]/.test(this.text);
   }
 
+  /**
+   * Inserts a digit at the cursor position.
+   * @param {string} digit - Digit to insert
+   * @returns {void}
+   */
   insertDigit(digit) {
     this.clampCursor();
     if (digit !== '0' && this.isAbsoluteZero()) {
@@ -13192,6 +13346,10 @@ class NumberInput extends TextInput {
     this.afterEdit();
   }
 
+  /**
+   * Inserts or moves a decimal point in the current text.
+   * @returns {boolean} True when the text was modified
+   */
   moveDecimalPoint() {
     if (this.decimals <= 0) return false;
     const cursor = Math.max(0, Math.min(this.currentIndex, this.text.length));
@@ -13216,6 +13374,10 @@ class NumberInput extends TextInput {
     return true;
   }
 
+  /**
+   * Erases the character at the cursor or clears the text if empty.
+   * @returns {void}
+   */
   erase() {
     if (this.text.length === 0) return;
     if (this.currentIndex >= this.text.length) {
@@ -13232,6 +13394,10 @@ class NumberInput extends TextInput {
     this.afterEdit();
   }
 
+  /**
+   * Removes redundant leading zeros from the current text.
+   * @returns {void}
+   */
   trimLeadingZeros() {
     const signLen = this.text[0] === '-' ? 1 : 0;
     const dot = this.text.indexOf('.');
@@ -13259,6 +13425,10 @@ class NumberInput extends TextInput {
     }
   }
 
+  /**
+   * Removes decimal digits beyond the configured decimal count.
+   * @returns {void}
+   */
   trimExcessDecimals() {
     if (this.decimals <= 0) {
       const dot = this.text.indexOf('.');
@@ -13277,6 +13447,10 @@ class NumberInput extends TextInput {
     }
   }
 
+  /**
+   * Normalizes the text after an edit by trimming zeros/decimals and clamping the cursor.
+   * @returns {void}
+   */
   afterEdit() {
     this.trimLeadingZeros();
     this.trimExcessDecimals();
@@ -13289,11 +13463,20 @@ class NumberInput extends TextInput {
     this.updateCursor();
   }
 
+  /**
+   * Scales the current value by the given factor and updates the text.
+   * @param {number} factor - Scale factor
+   * @returns {void}
+   */
   scaleValue(factor) {
     const anchor = this.currentIndex < this.text.length && /[0-9]/.test(this.text[this.currentIndex]) ? this.currentIndex : null;
     this.setValue(this.getNumericValue() * factor, anchor);
   }
 
+  /**
+   * Finds the digit index near the cursor to adjust.
+   * @returns {number} Adjustable digit index, or -1 when none
+   */
   findAdjustDigitIndex() {
     const t = this.text;
     for (let i = this.currentIndex; i < t.length; i++) {
@@ -13305,6 +13488,11 @@ class NumberInput extends TextInput {
     return -1;
   }
 
+  /**
+   * Adjusts the value at the cursor's digit by one step in the given direction.
+   * @param {number} direction - +1 to increase, -1 to decrease
+   * @returns {void}
+   */
   adjustAtCursor(direction) {
     this.clampCursor();
     const idx = this.findAdjustDigitIndex();
@@ -13418,6 +13606,10 @@ class NumberInput extends TextInput {
     this.updateCursor();
   }
 
+  /**
+   * Clears the input and sets the value to the minimum.
+   * @returns {void}
+   */
   clear() {
     this.setValue(this.min, null);
   }
@@ -14983,6 +15175,11 @@ class MenuBar extends Phaser.Graphics {
     this._layoutSections();
   }
 
+  /**
+   * Normalizes a section definition into the internal menu bar format.
+   * @param {object} [section={}] - Raw section definition
+   * @returns {object} Normalized section object
+   */
   _normalizeSection(s = {}) {
     return {
       id: s.id != null ? String(s.id) : null,
@@ -14994,6 +15191,11 @@ class MenuBar extends Phaser.Graphics {
     };
   }
 
+  /**
+   * Normalizes a menu item definition into the internal item format.
+   * @param {object} [item={}] - Raw menu item definition
+   * @returns {object} Normalized item object
+   */
   _normalizeItem(it = {}) {
     if (it.separator) return { separator: true, id: it.id != null ? String(it.id) : null, condition: it.condition, hidden: !!it.hidden };
     const item = {
@@ -15441,16 +15643,32 @@ class MenuBar extends Phaser.Graphics {
 
   // ===== Mod API =====
 
+  /**
+   * Returns a section by its string ID.
+   * @param {string|number} id - Section identifier
+   * @returns {object|null} The matching section, or null
+   */
   getSectionById(id) {
     const sid = String(id);
     return this.sections.find(s => s && s.id === sid) || null;
   }
 
+  /**
+   * Returns the index of a section by its ID.
+   * @param {string|number} id - Section identifier
+   * @returns {number} Section index, or -1 when not found
+   */
   getSectionIndexById(id) {
     const sid = String(id);
     return this.sections.findIndex(s => s && s.id === sid);
   }
 
+  /**
+   * Inserts a new top-level section at an optional position.
+   * @param {object} section - Section definition to add
+   * @param {number|string|object|null} [position=null] - Numeric index, 'start'/'end', or {before}/{after} reference
+   * @returns {object} The normalized section that was added
+   */
   addSection(section, position = null) {
     const sec = this._normalizeSection(section);
     if (!sec.id) sec.id = `section_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -15460,6 +15678,11 @@ class MenuBar extends Phaser.Graphics {
     return sec;
   }
 
+  /**
+   * Removes a top-level section by ID.
+   * @param {string|number} id - Section identifier
+   * @returns {boolean} True when a section was removed
+   */
   removeSection(id) {
     const i = this.getSectionIndexById(id);
     if (i === -1) return false;
@@ -15469,6 +15692,12 @@ class MenuBar extends Phaser.Graphics {
     return true;
   }
 
+  /**
+   * Shows or hides a top-level section.
+   * @param {string|number} id - Section identifier
+   * @param {boolean} [hidden=true] - Whether the section should be hidden
+   * @returns {boolean} True when the section was found
+   */
   setSectionHidden(id, hidden = true) {
     const s = this.getSectionById(id);
     if (!s) return false;
@@ -15478,6 +15707,12 @@ class MenuBar extends Phaser.Graphics {
     return true;
   }
 
+  /**
+   * Moves a top-level section to another position.
+   * @param {string|number} id - Section identifier
+   * @param {number|string|object} position - Numeric index, 'start'/'end', or {before}/{after} reference
+   * @returns {boolean} True when the section was moved
+   */
   moveSection(id, position) {
     const i = this.getSectionIndexById(id);
     if (i === -1) return false;
@@ -15489,6 +15724,12 @@ class MenuBar extends Phaser.Graphics {
     return true;
   }
 
+  /**
+   * Finds a section or menu item recursively by ID.
+   * @param {string|number} id - Section or item identifier
+   * @param {Array<object>|null} [items=null] - Optional item list to search instead of sections
+   * @returns {object|null} Match data with item, parent, index, items, and section, or null
+   */
   findItem(id, items = null) {
     const sid = String(id);
     const list = items || this.sections;
@@ -15505,6 +15746,13 @@ class MenuBar extends Phaser.Graphics {
     return null;
   }
 
+  /**
+   * Recursively searches a menu item list for an ID.
+   * @param {string} sid - String item identifier
+   * @param {Array<object>} list - Item list to search
+   * @param {object|null} parent - Parent item of the list
+   * @returns {object|null} Match data with item, parent, index, and items, or null
+   */
   _findItemInList(sid, list, parent) {
     for (let i = 0; i < list.length; i++) {
       const it = list[i];
@@ -15518,6 +15766,13 @@ class MenuBar extends Phaser.Graphics {
     return null;
   }
 
+  /**
+   * Adds an item to a top-level section.
+   * @param {string|number} sectionId - Target section identifier
+   * @param {object} item - Item definition to add
+   * @param {number|string|object|null} [position=null] - Insertion position
+   * @returns {object|null} The normalized item, or null when the section is missing
+   */
   addItem(sectionId, item, position = null) {
     const sec = this.getSectionById(sectionId);
     if (!sec) return null;
@@ -15530,6 +15785,13 @@ class MenuBar extends Phaser.Graphics {
     return norm;
   }
 
+  /**
+   * Adds an item to an existing item's submenu.
+   * @param {string|number} parentItemId - Parent item identifier
+   * @param {object} item - Submenu item definition to add
+   * @param {number|string|object|null} [position=null] - Insertion position
+   * @returns {object|null} The normalized item, or null when the parent is missing
+   */
   addSubmenuItem(parentItemId, item, position = null) {
     const found = this.findItem(parentItemId);
     if (!found || !found.item || found.item.separator) return null;
@@ -15542,6 +15804,11 @@ class MenuBar extends Phaser.Graphics {
     return norm;
   }
 
+  /**
+   * Removes a section or item by ID.
+   * @param {string|number} id - Section or item identifier
+   * @returns {boolean} True when the entry was removed
+   */
   removeItem(id) {
     const found = this.findItem(id);
     if (!found || !found.items) return false;
@@ -15551,6 +15818,12 @@ class MenuBar extends Phaser.Graphics {
     return true;
   }
 
+  /**
+   * Shows or hides a menu item.
+   * @param {string|number} id - Item identifier
+   * @param {boolean} [hidden=true] - Whether the item should be hidden
+   * @returns {boolean} True when the item was found
+   */
   setItemHidden(id, hidden = true) {
     const found = this.findItem(id);
     if (!found || !found.item) return false;
@@ -15560,6 +15833,12 @@ class MenuBar extends Phaser.Graphics {
     return true;
   }
 
+  /**
+   * Moves a menu item within its current list.
+   * @param {string|number} id - Item identifier
+   * @param {number|string|object} position - Insertion position
+   * @returns {boolean} True when the item was moved
+   */
   moveItem(id, position) {
     const found = this.findItem(id);
     if (!found || !found.items) return false;
@@ -15571,6 +15850,14 @@ class MenuBar extends Phaser.Graphics {
     return true;
   }
 
+  /**
+   * Resolves a flexible insertion position into an array index.
+   * @param {Array<object>} list - Target list
+   * @param {number|string|object|null} position - Numeric index, 'start'/'end', or {before}/{after} reference
+   * @param {boolean} isSection - Whether the list contains sections
+   * @param {string|null} [movingId=null] - ID of an item being moved, to avoid self-reference
+   * @returns {number} Insertion index
+   */
   _resolveInsertIndex(list, position, isSection, movingId = null) {
     if (position == null) return list.length;
     if (typeof position === 'number') return Math.max(0, Math.min(position, list.length));
@@ -16012,46 +16299,108 @@ class FileSystemTools {
   }
 
   // Wrap all Cordova FileSystem methods
+  /**
+   * Resolves a directory path through the active platform backend.
+   * @param {string} path - Directory path relative to the platform root
+   * @returns {Promise<Object>} Resolves with the directory entry
+   */
   getDirectory(path) {
     return this.fileSystem.getDirectory(path);
   }
 
+  /**
+   * Lists immediate child directories within a directory entry.
+   * @param {Object} dirEntry - Directory entry to inspect
+   * @returns {Promise<Array>} Resolves with child directory entries
+   */
   listDirectories(dirEntry) {
     return this.fileSystem.listDirectories(dirEntry);
   }
 
+  /**
+   * Recursively lists all descendant directories under a starting entry.
+   * @param {Object} startDir - Directory entry to traverse
+   * @returns {Promise<Array>} Resolves with every descendant directory entry
+   */
   listAllDirectories(startDir) {
     return this.fileSystem.listAllDirectories(startDir);
   }
 
+  /**
+   * Lists immediate child files within a directory entry.
+   * @param {Object} dirEntry - Directory entry to inspect
+   * @returns {Promise<Array>} Resolves with child file entries
+   */
   listFiles(dirEntry) {
     return this.fileSystem.listFiles(dirEntry);
   }
 
+  /**
+   * Retrieves the platform file object from a file entry.
+   * @param {Object} fileEntry - File entry to resolve
+   * @returns {Promise<File|Object>} Resolves with the file descriptor
+   */
   getFile(fileEntry) {
     return this.fileSystem.getFile(fileEntry);
   }
 
+  /**
+   * Reads a file as text through the active backend.
+   * @param {File|Object} file - File object to read
+   * @returns {Promise<string>} Resolves with the text content
+   */
   readFileContent(file) {
     return this.fileSystem.readFileContent(file);
   }
   
+  /**
+   * Saves data to a file, creating it when needed.
+   * @param {Object} dirEntry - Parent directory entry
+   * @param {string|Blob|ArrayBuffer} fileData - Data to write
+   * @param {string} fileName - Destination file name
+   * @returns {Promise<Object>} Resolves with the file entry
+   */
   saveFile(dirEntry, fileData, fileName) {
     return this.fileSystem.saveFile(dirEntry, fileData, fileName);
   }
   
+  /**
+   * Creates an empty file or opens an existing file.
+   * @param {Object} dirEntry - Parent directory entry
+   * @param {string} fileName - File name to create
+   * @param {boolean} isAppend - Whether to append to existing content
+   * @returns {Promise<Object>} Resolves with the file entry
+   */
   createEmptyFile(dirEntry, fileName, isAppend) {
     return this.fileSystem.createEmptyFile(dirEntry, fileName, isAppend);
   }
   
+  /**
+   * Writes data to an existing file entry.
+   * @param {Object} fileEntry - File entry to write to
+   * @param {string|Blob|ArrayBuffer} dataObj - Data to write
+   * @param {boolean} isAppend - Whether to append instead of overwrite
+   * @returns {Promise<Object>} Resolves with the file writer
+   */
   writeFile(fileEntry, dataObj, isAppend) {
     return this.fileSystem.writeFile(fileEntry, dataObj, isAppend);
   }
   
+  /**
+   * Deletes a file from the filesystem.
+   * @param {Object} fileEntry - File entry to remove
+   * @returns {Promise<boolean>} Resolves true once the file is removed
+   */
   deleteFile(fileEntry) {
     return this.fileSystem.deleteFile(fileEntry);
   }
   
+  /**
+   * Creates a subdirectory inside a parent directory.
+   * @param {Object} rootDirEntry - Parent directory entry
+   * @param {string} dirName - Name of the subdirectory to create
+   * @returns {Promise<Object>} Resolves with the new directory entry
+   */
   createDirectory(rootDirEntry, dirName) {
     return this.fileSystem.createDirectory(rootDirEntry, dirName);
   }
@@ -16180,6 +16529,10 @@ class NodeDirectoryEntry {
     this.nativeURL = toFileUrl(osPath, true);
   }
 
+  /**
+   * Creates a Cordova-style directory reader for this directory.
+   * @returns {Object} Reader with readEntries(successCallback, errorCallback)
+   */
   createReader() {
     const fs = require('fs');
     const path = require('path');
@@ -16224,6 +16577,14 @@ class NodeDirectoryEntry {
     };
   }
 
+  /**
+   * Resolves or creates a child directory entry.
+   * @param {string} path - Child directory path relative to this directory
+   * @param {Object} [options] - Cordova-style options
+   * @param {boolean} [options.create=false] - Create the directory when missing
+   * @param {Function} successCallback - Called with the NodeDirectoryEntry
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   getDirectory(path, options, successCallback, errorCallback) {
     const fs = require('fs');
     const pathModule = require('path');
@@ -16259,6 +16620,14 @@ class NodeDirectoryEntry {
     }
   }
 
+  /**
+   * Resolves or creates a child file entry.
+   * @param {string} path - Child file path relative to this directory
+   * @param {Object} [options] - Cordova-style options
+   * @param {boolean} [options.create=false] - Create the file when missing
+   * @param {Function} successCallback - Called with the NodeFileEntry
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   getFile(path, options, successCallback, errorCallback) {
     const fs = require('fs');
     const pathModule = require('path');
@@ -16296,6 +16665,11 @@ class NodeDirectoryEntry {
     }
   }
 
+  /**
+   * Recursively removes this directory and all of its contents.
+   * @param {Function} successCallback - Called when removal completes
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   removeRecursively(successCallback, errorCallback) {
     const fs = require('fs');
     const path = require('path');
@@ -16372,6 +16746,11 @@ class NodeFileEntry {
     this.nativeURL = toFileUrl(osPath, false);
   }
 
+  /**
+   * Creates a Cordova-style writer for this file.
+   * @param {Function} successCallback - Called with a writer exposing write(data, onDone, onError)
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   createWriter(successCallback, errorCallback) {
     const fs = require('fs');
     const path = require('path');
@@ -16444,6 +16823,11 @@ class NodeFileEntry {
     }
   }
 
+  /**
+   * Builds a Cordova-style file descriptor with metadata and URL helpers.
+   * @param {Function} successCallback - Called with the file descriptor object
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   file(successCallback, errorCallback) {
     const fs = require('fs');
     const path = require('path');
@@ -16475,6 +16859,11 @@ class NodeFileEntry {
     }
   }
 
+  /**
+   * Resolves the MIME type for a filename.
+   * @param {string} filename - Filename to inspect
+   * @returns {string} MIME type for the file extension
+   */
   getMimeType(filename) {
     return FileTools.getMimeType(filename);
   }
@@ -16799,6 +17188,11 @@ class NodeFileSystem {
  * }
  */
 class CordovaFileSystem {
+  /**
+   * Resolves a directory path using the Cordova file plugin.
+   * @param {string} path - Directory path relative to the platform storage root
+   * @returns {Promise<Object>} Resolves with the Cordova directory entry
+   */
   getDirectory(path) {
     return new Promise((resolve, reject) => {
       let rootDir = LocalFileSystem.PERSISTENT;
@@ -17006,6 +17400,10 @@ class PyWebViewDirectoryEntry {
     this.nativeURL = this.fullPath;
   }
 
+  /**
+   * Creates a Cordova-style directory reader backed by the pywebview bridge.
+   * @returns {Object} Reader with readEntries(successCallback, errorCallback)
+   */
   createReader() {
     const api = this.filesystem.api;
     const dirPath = this.fullPath;
@@ -17032,6 +17430,14 @@ class PyWebViewDirectoryEntry {
     };
   }
 
+  /**
+   * Resolves or creates a child directory entry through the bridge.
+   * @param {string} path - Child directory path relative to this directory
+   * @param {Object} [options] - Cordova-style options
+   * @param {boolean} [options.create=false] - Create the directory when missing
+   * @param {Function} successCallback - Called with the directory entry
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   getDirectory(path, options, successCallback, errorCallback) {
     const api = this.filesystem.api;
     const fs = this.filesystem;
@@ -17061,6 +17467,14 @@ class PyWebViewDirectoryEntry {
     })();
   }
 
+  /**
+   * Resolves or creates a child file entry through the bridge.
+   * @param {string} path - Child file path relative to this directory
+   * @param {Object} [options] - Cordova-style options
+   * @param {boolean} [options.create=false] - Create the file when missing
+   * @param {Function} successCallback - Called with the file entry
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   getFile(path, options, successCallback, errorCallback) {
     const api = this.filesystem.api;
     const fs = this.filesystem;
@@ -17088,6 +17502,11 @@ class PyWebViewDirectoryEntry {
     })();
   }
 
+  /**
+   * Recursively removes this directory and all of its contents.
+   * @param {Function} successCallback - Called when removal completes
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   removeRecursively(successCallback, errorCallback) {
     const api = this.filesystem.api;
     (async () => {
@@ -17124,6 +17543,11 @@ class PyWebViewFileEntry {
     this.nativeURL = this.fullPath;
   }
 
+  /**
+   * Creates a Cordova-style writer for this file.
+   * @param {Function} successCallback - Called with a writer exposing write(data, onDone, onError)
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   createWriter(successCallback, errorCallback) {
     const api = this.filesystem.api;
     const filePath = this.fullPath;
@@ -17160,6 +17584,11 @@ class PyWebViewFileEntry {
     }
   }
 
+  /**
+   * Builds a Cordova-style file descriptor with metadata and URL helpers.
+   * @param {Function} successCallback - Called with the file descriptor object
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   file(successCallback, errorCallback) {
     (async () => {
       try {
@@ -17238,6 +17667,13 @@ class PyWebViewFileSystem {
     return PyWebViewFileSystem.joinNativeUrl(base, path, isDirectory);
   }
 
+  /**
+   * Joins a native data base URL with a bridge-relative path.
+   * @param {string} base - Base file URL ending with a slash
+   * @param {string} path - Path relative to the data directory
+   * @param {boolean} [isDirectory=false] - Whether to append a trailing slash
+   * @returns {string} Absolute native URL
+   */
   static joinNativeUrl(base, path, isDirectory = false) {
     if (!base) return PyWebViewFileSystem.normalizePath(path, isDirectory);
     const clean = PyWebViewFileSystem.normalizePath(path, false);
@@ -17246,6 +17682,12 @@ class PyWebViewFileSystem {
     return base + encoded + suffix;
   }
 
+  /**
+   * Normalizes a bridge-relative path to forward slashes.
+   * @param {string} path - Path to normalize
+   * @param {boolean} [isDirectory=false] - Whether to keep a trailing slash
+   * @returns {string} Normalized relative path
+   */
   static normalizePath(path, isDirectory = false) {
     let p = String(path == null ? '' : path).replace(/\\/g, '/');
     p = p.replace(/^\/+/, '');
@@ -17259,6 +17701,13 @@ class PyWebViewFileSystem {
     return p;
   }
 
+  /**
+   * Joins a base directory with a child path.
+   * @param {string} base - Base directory path
+   * @param {string} child - Child path segment
+   * @param {boolean} [childIsDirectory=false] - Whether the child is a directory
+   * @returns {string} Normalized joined path
+   */
   static join(base, child, childIsDirectory = false) {
     const b = PyWebViewFileSystem.normalizePath(base, true);
     let c = String(child == null ? '' : child).replace(/\\/g, '/').replace(/^\/+/, '');
@@ -17267,12 +17716,22 @@ class PyWebViewFileSystem {
     return PyWebViewFileSystem.normalizePath(joined, childIsDirectory);
   }
 
+  /**
+   * Returns the parent directory of a bridge-relative path.
+   * @param {string} path - Path whose parent is requested
+   * @returns {string} Parent path, or an empty string at the root
+   */
   static parentPath(path) {
     const p = PyWebViewFileSystem.normalizePath(path, false);
     const idx = p.lastIndexOf('/');
     return idx === -1 ? '' : p.slice(0, idx + 1);
   }
 
+  /**
+   * Encodes a Blob as base64 text.
+   * @param {Blob} blob - Blob to encode
+   * @returns {Promise<string>} Base64 representation
+   */
   static async blobToBase64(blob) {
     if (typeof blob.arrayBuffer === 'function') {
       const ab = await blob.arrayBuffer();
@@ -17289,6 +17748,11 @@ class PyWebViewFileSystem {
     });
   }
 
+  /**
+   * Encodes an ArrayBuffer or typed array as base64 text.
+   * @param {ArrayBuffer|Uint8Array} buffer - Binary data to encode
+   * @returns {string} Base64 representation
+   */
   static arrayBufferToBase64(buffer) {
     const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
     let binary = '';
@@ -17300,6 +17764,13 @@ class PyWebViewFileSystem {
     return btoa(binary);
   }
 
+  /**
+   * Writes text or binary data through the pywebview bridge.
+   * @param {Object} api - pywebview bridge API object
+   * @param {string} filePath - Destination path relative to the data directory
+   * @param {*} data - Data to write (text, Blob, ArrayBuffer, typed array, object)
+   * @returns {Promise<void>} Resolves when the write completes
+   */
   static async writeData(api, filePath, data) {
     const path = PyWebViewFileSystem.normalizePath(filePath, false);
     if (data == null) {
@@ -17343,10 +17814,19 @@ class PyWebViewFileSystem {
     await Promise.resolve(api.fs_write_text(path, String(data)));
   }
 
+  /**
+   * Returns the adapter base path.
+   * @returns {string} Base path
+   */
   getBasePath() {
     return this.basePath;
   }
 
+  /**
+   * Resolves or creates a directory through the pywebview bridge.
+   * @param {string} path - Directory path relative to the data directory
+   * @returns {Promise<PyWebViewDirectoryEntry>} Directory entry
+   */
   async getDirectory(path) {
     const dirPath = PyWebViewFileSystem.normalizePath(path, true);
     try {
@@ -17363,6 +17843,11 @@ class PyWebViewFileSystem {
     }
   }
 
+  /**
+   * Lists immediate child directories within a directory entry.
+   * @param {PyWebViewDirectoryEntry} dirEntry - Directory entry to inspect
+   * @returns {Promise<Array>} Child directory entries
+   */
   listDirectories(dirEntry) {
     return new Promise((resolve, reject) => {
       dirEntry.createReader().readEntries(
@@ -17372,6 +17857,11 @@ class PyWebViewFileSystem {
     });
   }
 
+  /**
+   * Recursively lists all descendant directories under a starting entry.
+   * @param {PyWebViewDirectoryEntry} startDir - Root directory entry
+   * @returns {Promise<Array>} All descendant directory entries
+   */
   async listAllDirectories(startDir) {
     const dirs = [];
     const queue = [startDir];
@@ -17388,6 +17878,11 @@ class PyWebViewFileSystem {
     return dirs;
   }
 
+  /**
+   * Lists immediate child files within a directory entry.
+   * @param {PyWebViewDirectoryEntry} dirEntry - Directory entry to inspect
+   * @returns {Promise<Array>} Child file entries
+   */
   listFiles(dirEntry) {
     return new Promise((resolve, reject) => {
       dirEntry.createReader().readEntries(
@@ -17397,12 +17892,22 @@ class PyWebViewFileSystem {
     });
   }
 
+  /**
+   * Retrieves the file object from a file entry.
+   * @param {PyWebViewFileEntry} fileEntry - File entry to resolve
+   * @returns {Promise<Object>} File descriptor object
+   */
   getFile(fileEntry) {
     return new Promise((resolve, reject) => {
       fileEntry.file(file => resolve(file), err => reject(err));
     });
   }
 
+  /**
+   * Reads a file as text through the bridge.
+   * @param {File|Object} file - File object to read
+   * @returns {Promise<string>} Text content
+   */
   async readFileContent(file) {
     if (file && file._path) {
       return await Promise.resolve(this.api.fs_read_text(file._path, 'utf-8'));
@@ -17415,6 +17920,11 @@ class PyWebViewFileSystem {
     });
   }
 
+  /**
+   * Reads a file as an ArrayBuffer through the bridge.
+   * @param {File|Object} file - File object to read
+   * @returns {Promise<ArrayBuffer>} Binary content
+   */
   async readFileAsArrayBuffer(file) {
     if (file && file._path) {
       const b64 = await Promise.resolve(this.api.fs_read_binary(file._path));
@@ -17431,6 +17941,13 @@ class PyWebViewFileSystem {
     });
   }
 
+  /**
+   * Saves data to a file, creating it when needed.
+   * @param {PyWebViewDirectoryEntry} dirEntry - Parent directory entry
+   * @param {string|Blob|ArrayBuffer} fileData - Data to write
+   * @param {string} fileName - Destination file name
+   * @returns {Promise<PyWebViewFileEntry>} File entry once saved
+   */
   saveFile(dirEntry, fileData, fileName) {
     return new Promise((resolve, reject) => {
       dirEntry.getFile(fileName, { create: true, exclusive: false },
@@ -17447,6 +17964,12 @@ class PyWebViewFileSystem {
     });
   }
 
+  /**
+   * Creates an empty file or opens an existing one.
+   * @param {PyWebViewDirectoryEntry} dirEntry - Parent directory entry
+   * @param {string} fileName - File name to create
+   * @returns {Promise<PyWebViewFileEntry>} File entry
+   */
   createEmptyFile(dirEntry, fileName, isAppend) {
     return new Promise((resolve, reject) => {
       dirEntry.getFile(fileName, { create: true, exclusive: false },
@@ -17456,6 +17979,13 @@ class PyWebViewFileSystem {
     });
   }
 
+  /**
+   * Writes data to an existing file entry.
+   * @param {PyWebViewFileEntry} fileEntry - File entry to write to
+   * @param {string|Blob|ArrayBuffer} dataObj - Data to write
+   * @param {boolean} [isAppend=false] - Whether to append instead of overwrite
+   * @returns {Promise<void>} Resolves when the write completes
+   */
   async writeFile(fileEntry, dataObj, isAppend) {
     // Bridge write is overwrite; append not natively supported by bridge v1.
     if (isAppend) {
@@ -17471,11 +18001,22 @@ class PyWebViewFileSystem {
     await PyWebViewFileSystem.writeData(this.api, fileEntry.fullPath, dataObj);
   }
 
+  /**
+   * Deletes a file from the filesystem.
+   * @param {PyWebViewFileEntry} fileEntry - File entry to remove
+   * @returns {Promise<boolean>} Resolves true once the file is removed
+   */
   async deleteFile(fileEntry) {
     await Promise.resolve(this.api.fs_remove(fileEntry.fullPath, false));
     return true;
   }
 
+  /**
+   * Creates a subdirectory inside a parent directory.
+   * @param {PyWebViewDirectoryEntry} rootDirEntry - Parent directory entry
+   * @param {string} dirName - Name of the subdirectory to create
+   * @returns {Promise<PyWebViewDirectoryEntry>} New directory entry
+   */
   createDirectory(rootDirEntry, dirName) {
     return new Promise((resolve, reject) => {
       rootDirEntry.getDirectory(dirName, { create: true },
@@ -17505,6 +18046,10 @@ class NodeFirefoxDirectoryEntry {
     this.nativeURL = NodeFirefoxFileSystem.toDataUrl(this.fullPath, true);
   }
 
+  /**
+   * Creates a Cordova-style directory reader backed by the localhost bridge.
+   * @returns {Object} Reader with readEntries(successCallback, errorCallback)
+   */
   createReader() {
     const fs = this.filesystem;
     const dirPath = this.fullPath;
@@ -17525,6 +18070,14 @@ class NodeFirefoxDirectoryEntry {
     };
   }
 
+  /**
+   * Resolves or creates a child directory entry through the bridge.
+   * @param {string} path - Child directory path relative to this directory
+   * @param {Object} [options] - Cordova-style options
+   * @param {boolean} [options.create=false] - Create the directory when missing
+   * @param {Function} successCallback - Called with the directory entry
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   getDirectory(path, options, successCallback, errorCallback) {
     const fs = this.filesystem;
     const targetPath = NodeFirefoxFileSystem.join(this.fullPath, path, true);
@@ -17542,6 +18095,14 @@ class NodeFirefoxDirectoryEntry {
     })();
   }
 
+  /**
+   * Resolves or creates a child file entry through the bridge.
+   * @param {string} path - Child file path relative to this directory
+   * @param {Object} [options] - Cordova-style options
+   * @param {boolean} [options.create=false] - Create the file when missing
+   * @param {Function} successCallback - Called with the file entry
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   getFile(path, options, successCallback, errorCallback) {
     const fs = this.filesystem;
     const targetPath = NodeFirefoxFileSystem.join(this.fullPath, path, false);
@@ -17562,6 +18123,11 @@ class NodeFirefoxDirectoryEntry {
     })();
   }
 
+  /**
+   * Recursively removes this directory and all of its contents.
+   * @param {Function} successCallback - Called when removal completes
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   removeRecursively(successCallback, errorCallback) {
     (async () => {
       try {
@@ -17591,6 +18157,11 @@ class NodeFirefoxFileEntry {
     this.nativeURL = NodeFirefoxFileSystem.toDataUrl(this.fullPath);
   }
 
+  /**
+   * Creates a Cordova-style writer for this file.
+   * @param {Function} successCallback - Called with a writer exposing write(data, onDone, onError)
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   createWriter(successCallback, errorCallback) {
     try {
       const writer = {
@@ -17612,6 +18183,11 @@ class NodeFirefoxFileEntry {
     } catch (error) { errorCallback(error); }
   }
 
+  /**
+   * Builds a Cordova-style file descriptor with metadata and URL helpers.
+   * @param {Function} successCallback - Called with the file descriptor object
+   * @param {Function} errorCallback - Called with an Error on failure
+   */
   file(successCallback, errorCallback) {
     (async () => {
       try {
@@ -17645,12 +18221,20 @@ class NodeFirefoxFileSystem {
     this.apiBase = NodeFirefoxFileSystem.getApiBase();
   }
 
+  /**
+   * Resolves the base URL of the localhost filesystem bridge.
+   * @returns {string} Bridge API base URL
+   */
   static getApiBase() {
     if (typeof window !== 'undefined' && window.__PM_NODE_FIREFOX_API__) return String(window.__PM_NODE_FIREFOX_API__);
     if (typeof location !== 'undefined' && /^https?:/i.test(location.origin)) return location.origin + '/__pm__';
     return 'http://127.0.0.1:4173/__pm__';
   }
 
+  /**
+   * Resolves the origin used to build file URLs for data directory assets.
+   * @returns {string} Data origin URL
+   */
   static getDataOrigin() {
     if (typeof window !== 'undefined' && window.__PM_NODE_FIREFOX_API__) {
       try { return new URL(window.__PM_NODE_FIREFOX_API__).origin; } catch (e) {}
@@ -17659,6 +18243,12 @@ class NodeFirefoxFileSystem {
     return 'http://127.0.0.1:4173';
   }
 
+  /**
+   * Converts a bridge-relative path into a browsable data URL.
+   * @param {string} path - Path relative to the data directory
+   * @param {boolean} [isDirectory=false] - Whether to append a trailing slash
+   * @returns {string} Absolute data URL
+   */
   static toDataUrl(path, isDirectory = false) {
     const raw = String(path == null ? '' : path).replace(/\\/g, '/').replace(/^\/+/, '');
     const trimmed = raw.replace(/\/+$/, '');
@@ -17667,6 +18257,13 @@ class NodeFirefoxFileSystem {
     return NodeFirefoxFileSystem.getDataOrigin() + '/__pmdata__/' + encoded + suffix;
   }
 
+  /**
+   * Calls a filesystem endpoint on the localhost bridge.
+   * @param {string} endpoint - Bridge endpoint such as fs/readdir
+   * @param {Object} [payload={}] - JSON payload sent to the endpoint
+   * @returns {Promise<*>} Unwrapped result value from the bridge
+   * @throws {Error} When the HTTP request or bridge response fails
+   */
   async _call(endpoint, payload = {}) {
     const url = this.apiBase.replace(/\/$/, '') + '/' + String(endpoint).replace(/^\//, '');
     const res = await fetch(url, {
@@ -17682,6 +18279,12 @@ class NodeFirefoxFileSystem {
     return json.result;
   }
 
+  /**
+   * Normalizes a bridge-relative path to forward slashes.
+   * @param {string} path - Path to normalize
+   * @param {boolean} [isDirectory=false] - Whether to keep a trailing slash
+   * @returns {string} Normalized relative path
+   */
   static normalizePath(path, isDirectory = false) {
     let p = String(path == null ? '' : path).replace(/\\/g, '/');
     p = p.replace(/^\/+/, '').replace(/\/+/g, '/');
@@ -17691,18 +18294,35 @@ class NodeFirefoxFileSystem {
     return p;
   }
 
+  /**
+   * Joins a base directory with a child path.
+   * @param {string} base - Base directory path
+   * @param {string} child - Child path segment
+   * @param {boolean} [childIsDirectory=false] - Whether the child is a directory
+   * @returns {string} Normalized joined path
+   */
   static join(base, child, childIsDirectory = false) {
     const b = NodeFirefoxFileSystem.normalizePath(base, true);
     let c = String(child == null ? '' : child).replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+/g, '/');
     return NodeFirefoxFileSystem.normalizePath((b + c).replace(/\/+/g, '/'), childIsDirectory);
   }
 
+  /**
+   * Returns the parent directory of a bridge-relative path.
+   * @param {string} path - Path whose parent is requested
+   * @returns {string} Parent path, or an empty string at the root
+   */
   static parentPath(path) {
     const p = NodeFirefoxFileSystem.normalizePath(path, false);
     const idx = p.lastIndexOf('/');
     return idx === -1 ? '' : p.slice(0, idx + 1);
   }
 
+  /**
+   * Encodes an ArrayBuffer or typed array as base64 text.
+   * @param {ArrayBuffer|Uint8Array} buffer - Binary data to encode
+   * @returns {string} Base64 representation
+   */
   static arrayBufferToBase64(buffer) {
     const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
     let binary = '';
@@ -17711,6 +18331,11 @@ class NodeFirefoxFileSystem {
     return btoa(binary);
   }
 
+  /**
+   * Encodes a Blob as base64 text.
+   * @param {Blob} blob - Blob to encode
+   * @returns {Promise<string>} Base64 representation
+   */
   static async blobToBase64(blob) {
     if (typeof blob.arrayBuffer === 'function') return NodeFirefoxFileSystem.arrayBufferToBase64(await blob.arrayBuffer());
     return await new Promise((resolve, reject) => {
@@ -17721,6 +18346,13 @@ class NodeFirefoxFileSystem {
     });
   }
 
+  /**
+   * Writes text or binary data through the localhost bridge.
+   * @param {NodeFirefoxFileSystem} fs - Filesystem adapter used for bridge calls
+   * @param {string} filePath - Destination path relative to the data directory
+   * @param {*} data - Data to write (text, Blob, ArrayBuffer, typed array, object)
+   * @returns {Promise<*>} Bridge write result
+   */
   static async writeData(fs, filePath, data) {
     const path = NodeFirefoxFileSystem.normalizePath(filePath, false);
     if (data == null) return await fs._call('fs/write_text', { path, content: '' });
@@ -17739,8 +18371,17 @@ class NodeFirefoxFileSystem {
     return await fs._call('fs/write_text', { path, content: String(data) });
   }
 
+  /**
+   * Returns the adapter base path.
+   * @returns {string} Base path
+   */
   getBasePath() { return this.basePath; }
 
+  /**
+   * Resolves or creates a directory through the bridge.
+   * @param {string} path - Directory path relative to the data directory
+   * @returns {Promise<NodeFirefoxDirectoryEntry>} Directory entry
+   */
   async getDirectory(path) {
     const dirPath = NodeFirefoxFileSystem.normalizePath(path, true);
     const exists = await this._call('fs/exists', { path: dirPath });
@@ -17750,16 +18391,46 @@ class NodeFirefoxFileSystem {
     return new NodeFirefoxDirectoryEntry(FileTools.getFilename(dirPath) || dirPath || '.', dirPath, this);
   }
 
+  /**
+   * Lists immediate child directories within a directory entry.
+   * @param {NodeFirefoxDirectoryEntry} dirEntry - Directory entry to inspect
+   * @returns {Promise<Array>} Child directory entries
+   */
   listDirectories(dirEntry) { return new Promise((resolve, reject) => dirEntry.createReader().readEntries(entries => resolve(entries.filter(e => e.isDirectory)), reject)); }
+  /**
+   * Recursively lists all descendant directories under a starting entry.
+   * @param {NodeFirefoxDirectoryEntry} startDir - Root directory entry
+   * @returns {Promise<Array>} All descendant directory entries
+   */
   async listAllDirectories(startDir) { const dirs = [], queue = [startDir]; while (queue.length) { const dir = queue.shift(); try { const sub = await this.listDirectories(dir); dirs.push(...sub); queue.push(...sub); } catch (e) { console.warn('[NodeFirefoxFileSystem] listAllDirectories', dir.name, e); } } return dirs; }
+  /**
+   * Lists immediate child files within a directory entry.
+   * @param {NodeFirefoxDirectoryEntry} dirEntry - Directory entry to inspect
+   * @returns {Promise<Array>} Child file entries
+   */
   listFiles(dirEntry) { return new Promise((resolve, reject) => dirEntry.createReader().readEntries(entries => resolve(entries.filter(e => e.isFile)), reject)); }
+  /**
+   * Retrieves the file object from a file entry.
+   * @param {NodeFirefoxFileEntry} fileEntry - File entry to resolve
+   * @returns {Promise<Object>} File descriptor object
+   */
   getFile(fileEntry) { return new Promise((resolve, reject) => fileEntry.file(resolve, reject)); }
 
+  /**
+   * Reads a file as text through the bridge.
+   * @param {File|Object} file - File object to read
+   * @returns {Promise<string>} Text content
+   */
   async readFileContent(file) {
     if (file && file._path) return await this._call('fs/read_text', { path: file._path, encoding: 'utf-8' });
     return await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsText(file); });
   }
 
+  /**
+   * Reads a file as an ArrayBuffer through the bridge.
+   * @param {File|Object} file - File object to read
+   * @returns {Promise<ArrayBuffer>} Binary content
+   */
   async readFileAsArrayBuffer(file) {
     if (file && file._path) {
       const b64 = await this._call('fs/read_binary', { path: file._path });
@@ -17771,6 +18442,13 @@ class NodeFirefoxFileSystem {
     return await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsArrayBuffer(file); });
   }
 
+  /**
+   * Saves data to a file, creating it when needed.
+   * @param {NodeFirefoxDirectoryEntry} dirEntry - Parent directory entry
+   * @param {string|Blob|ArrayBuffer} fileData - Data to write
+   * @param {string} fileName - Destination file name
+   * @returns {Promise<NodeFirefoxFileEntry>} File entry once saved
+   */
   saveFile(dirEntry, fileData, fileName) {
     return new Promise((resolve, reject) => {
       dirEntry.getFile(fileName, { create: true, exclusive: false }, async (fileEntry) => {
@@ -17780,8 +18458,21 @@ class NodeFirefoxFileSystem {
     });
   }
 
+  /**
+   * Creates an empty file or opens an existing one.
+   * @param {NodeFirefoxDirectoryEntry} dirEntry - Parent directory entry
+   * @param {string} fileName - File name to create
+   * @returns {Promise<NodeFirefoxFileEntry>} File entry
+   */
   createEmptyFile(dirEntry, fileName) { return new Promise((resolve, reject) => dirEntry.getFile(fileName, { create: true, exclusive: false }, resolve, reject)); }
 
+  /**
+   * Writes data to an existing file entry.
+   * @param {NodeFirefoxFileEntry} fileEntry - File entry to write to
+   * @param {string|Blob|ArrayBuffer} dataObj - Data to write
+   * @param {boolean} [isAppend=false] - Whether to append instead of overwrite
+   * @returns {Promise<void>} Resolves when the write completes
+   */
   async writeFile(fileEntry, dataObj, isAppend) {
     if (isAppend) {
       try {
@@ -17794,7 +18485,18 @@ class NodeFirefoxFileSystem {
     await NodeFirefoxFileSystem.writeData(this, fileEntry.fullPath, dataObj);
   }
 
+  /**
+   * Deletes a file from the filesystem.
+   * @param {NodeFirefoxFileEntry} fileEntry - File entry to remove
+   * @returns {Promise<boolean>} Resolves true once the file is removed
+   */
   async deleteFile(fileEntry) { await this._call('fs/remove', { path: fileEntry.fullPath, recursive: false }); return true; }
+  /**
+   * Creates a subdirectory inside a parent directory.
+   * @param {NodeFirefoxDirectoryEntry} rootDirEntry - Parent directory entry
+   * @param {string} dirName - Name of the subdirectory to create
+   * @returns {Promise<NodeFirefoxDirectoryEntry>} New directory entry
+   */
   createDirectory(rootDirEntry, dirName) { return new Promise((resolve, reject) => rootDirEntry.getDirectory(dirName, { create: true }, resolve, reject)); }
 }
 
@@ -17824,46 +18526,108 @@ class NodeFirefoxFileSystem {
  */
 class FallbackFileSystem {
   // Fallback implementation for browsers without file system access
+  /**
+   * Rejects directory lookup because the environment has no filesystem.
+   * @param {string} path - Directory path requested
+   * @returns {Promise<never>} Rejects with an unsupported-environment error
+   */
   getDirectory(path) {
     return Promise.reject(new Error('File system not available in this environment'));
   }
 
+  /**
+   * Rejects directory listing because the environment has no filesystem.
+   * @param {Object} dirEntry - Directory entry requested
+   * @returns {Promise<never>} Rejects with an unsupported-environment error
+   */
   listDirectories(dirEntry) {
     return Promise.reject(new Error('File system not available in this environment'));
   }
 
+  /**
+   * Rejects recursive directory listing because the environment has no filesystem.
+   * @param {Object} startDir - Directory entry requested
+   * @returns {Promise<never>} Rejects with an unsupported-environment error
+   */
   listAllDirectories(startDir) {
     return Promise.reject(new Error('File system not available in this environment'));
   }
 
+  /**
+   * Rejects file listing because the environment has no filesystem.
+   * @param {Object} dirEntry - Directory entry requested
+   * @returns {Promise<never>} Rejects with an unsupported-environment error
+   */
   listFiles(dirEntry) {
     return Promise.reject(new Error('File system not available in this environment'));
   }
 
+  /**
+   * Rejects file lookup because the environment has no filesystem.
+   * @param {Object} fileEntry - File entry requested
+   * @returns {Promise<never>} Rejects with an unsupported-environment error
+   */
   getFile(fileEntry) {
     return Promise.reject(new Error('File system not available in this environment'));
   }
 
+  /**
+   * Rejects file reads because the environment has no filesystem.
+   * @param {File|Object} file - File object requested
+   * @returns {Promise<never>} Rejects with an unsupported-environment error
+   */
   readFileContent(file) {
     return Promise.reject(new Error('File system not available in this environment'));
   }
   
+  /**
+   * Rejects file writes because the environment has no filesystem.
+   * @param {Object} dirEntry - Parent directory requested
+   * @param {string|Blob|ArrayBuffer} fileData - Data requested to write
+   * @param {string} fileName - File name requested
+   * @returns {Promise<never>} Rejects with an unsupported-environment error
+   */
   saveFile(dirEntry, fileData, fileName) {
     return Promise.reject(new Error('File system not available in this environment'));
   }
   
+  /**
+   * Rejects empty-file creation because the environment has no filesystem.
+   * @param {Object} dirEntry - Parent directory requested
+   * @param {string} fileName - File name requested
+   * @param {boolean} isAppend - Append flag requested
+   * @returns {Promise<never>} Rejects with an unsupported-environment error
+   */
   createEmptyFile(dirEntry, fileName, isAppend) {
     return Promise.reject(new Error('File system not available in this environment'));
   }
   
+  /**
+   * Rejects file writes because the environment has no filesystem.
+   * @param {Object} fileEntry - File entry requested
+   * @param {string|Blob|ArrayBuffer} dataObj - Data requested to write
+   * @param {boolean} isAppend - Append flag requested
+   * @returns {Promise<never>} Rejects with an unsupported-environment error
+   */
   writeFile(fileEntry, dataObj, isAppend) {
     return Promise.reject(new Error('File system not available in this environment'));
   }
   
+  /**
+   * Rejects file deletion because the environment has no filesystem.
+   * @param {Object} fileEntry - File entry requested
+   * @returns {Promise<never>} Rejects with an unsupported-environment error
+   */
   deleteFile(fileEntry) {
     return Promise.reject(new Error('File system not available in this environment'));
   }
   
+  /**
+   * Rejects directory creation because the environment has no filesystem.
+   * @param {Object} rootDirEntry - Parent directory requested
+   * @param {string} dirName - Directory name requested
+   * @returns {Promise<never>} Rejects with an unsupported-environment error
+   */
   createDirectory(rootDirEntry, dirName) {
     return Promise.reject(new Error('File system not available in this environment'));
   }
@@ -18029,7 +18793,10 @@ window.openExternalUrl = url => {
   }
 };
 
-// TODO: Pending documentation
+/**
+ * Give a localStorage key for the given song
+ * @param {Object} song - The song to make the key for
+ */
 window.getSongKey = song => {
   if (!song) return null;
   
@@ -18045,7 +18812,12 @@ window.getSongKey = song => {
   return `unknown_${Date.now()}`;
 }
 
-// TODO: Pending documentation
+/**
+ * Maps a numeric difficulty value to a color between green and red.
+ * @param {number} value - Difficulty value to map
+ * @param {boolean} [returnIntFormat=false] - Return a numeric tint instead of a hex string
+ * @returns {string|number} Hex color string, or integer RGB tint when returnIntFormat is true
+ */
 window.getDifficultyColor = (value, returnIntFormat = false) => {
   const max = 11; // The actual maximum considered difficulty
   
@@ -18112,7 +18884,15 @@ const Audio = {
   }
 };
 
-// TODO: Pending documentation
+/**
+ * Creates a horizontal transparent-edge gradient sprite.
+ * @param {number} x - Sprite x position
+ * @param {number} y - Sprite y position
+ * @param {number} width - Gradient width in pixels
+ * @param {number} height - Gradient height in pixels
+ * @param {string} [color] - CSS color used in the opaque center stops
+ * @returns {Phaser.Sprite} Gradient sprite added to the game world
+ */
 const createGradientBackground = (x, y, width, height, color) => {
   const bitmap = game.add.bitmapData(width, height);
     
@@ -18243,8 +19023,8 @@ class ScreenRecorder {
     this.videoBitsPerSecond = 1100000;
     /** @type {number} Frame rate captured from the scaled canvas */
     this.videoFrameRate = 25;
-    /** @type {number} Scale factor for videos TODO: rename it to videoScale */
-    this.scale = 1; // Scale factor for videos TODO: rename it to videoScale
+    /** @type {number} Scale factor applied to captured video frames */
+    this.videoScale = 1;
     /** @type {number} Scale factor applied to screenshots */
     this.imageScale = 7;
 
@@ -18278,8 +19058,8 @@ class ScreenRecorder {
       // Create a scaled canvas for high-resolution recording
       /** @type {HTMLCanvasElement} Canvas rendered at the scaled recording resolution */
       this.scaledCanvas = document.createElement('canvas');
-      this.scaledCanvas.width = this.canvas.width * this.scale;
-      this.scaledCanvas.height = this.canvas.height * this.scale;
+      this.scaledCanvas.width = this.canvas.width * this.videoScale;
+      this.scaledCanvas.height = this.canvas.height * this.videoScale;
       /** @type {CanvasRenderingContext2D} 2D context of the scaled recording canvas */
       this.scaledContext = this.scaledCanvas.getContext('2d');
       
@@ -18644,8 +19424,8 @@ class ScreenRecorder {
    * @param {number} newScale - New scale factor
    */
   setScale(newScale) {
-    this.scale = newScale;
-    console.log(`Scale factor set to: ${this.scale}`);
+    this.videoScale = newScale;
+    console.log(`Scale factor set to: ${this.videoScale}`);
   }
   
   // Method to get current scale factor
@@ -18654,7 +19434,7 @@ class ScreenRecorder {
    * @returns {number} The active scale factor
    */
   getScale() {
-    return this.scale;
+    return this.videoScale;
   }
 }
 
@@ -19090,6 +19870,13 @@ class BpmDetector {
   // --------------------------------------------------------------------------------------------
   // Audio preparation and onset detection
 
+  /**
+   * Mixes the requested audio range down to mono samples.
+   * @param {AudioBuffer} audioBuffer - Source audio buffer
+   * @param {number} startFrame - First sample frame to read
+   * @param {number} numFrames - Number of frames to extract
+   * @returns {Float32Array} Mono sample window
+   */
   _getMonoSamples(audioBuffer, startFrame, numFrames) {
     const channels = audioBuffer.numberOfChannels || 1;
     const out = new Float32Array(numFrames);
@@ -19114,6 +19901,12 @@ class BpmDetector {
     return out;
   }
 
+  /**
+   * Detects onset positions using spectral flux and peak picking.
+   * @param {Float32Array} samples - Mono audio samples
+   * @param {number} samplerate - Sample rate of the audio
+   * @returns {Array<{pos:number, strength:number}>} Detected onsets
+   */
   _findOnsets(samples, samplerate) {
     const n = samples.length;
     if (n < 2048) return [];
@@ -19184,6 +19977,11 @@ class BpmDetector {
     return onsets;
   }
 
+  /**
+   * Recomputes onset strengths from waveform amplitude around each onset.
+   * @param {Float32Array} samples - Mono audio samples
+   * @param {Array<{pos:number, strength:number}>} onsets - Onsets to update in place
+   */
   _recomputeOnsetStrengths(samples, onsets) {
     const n = samples.length;
     for (let i = 0; i < onsets.length; i++) {
@@ -19197,6 +19995,11 @@ class BpmDetector {
     }
   }
 
+  /**
+   * Builds a Hann window of the requested size.
+   * @param {number} size - Window length in samples
+   * @returns {Float64Array} Window coefficients
+   */
   _hannWindow(size) {
     const w = new Float64Array(size);
     const t = (2 * Math.PI) / (size - 1);
@@ -19204,6 +20007,11 @@ class BpmDetector {
     return w;
   }
 
+  /**
+   * Performs an in-place radix-2 fast Fourier transform.
+   * @param {Float64Array} re - Real components (modified in place)
+   * @param {Float64Array} im - Imaginary components (modified in place)
+   */
   _fft(re, im) {
     const n = re.length;
     // bit-reversal permutation
@@ -19242,16 +20050,37 @@ class BpmDetector {
   // --------------------------------------------------------------------------------------------
   // ArrowVortex tempo estimation (ported)
 
+  /**
+   * Fills an existing array with Hamming window coefficients.
+   * @param {Float64Array} out - Destination array
+   * @param {number} n - Number of coefficients to write
+   */
   _createHammingWindow(out, n) {
     const t = (2 * Math.PI) / (n - 1);
     for (let i = 0; i < n; i++) out[i] = 0.54 - 0.46 * Math.cos(i * t);
   }
 
+  /**
+   * Subtracts the polynomial trend from a raw fitness value.
+   * @param {number} obj - Raw fitness value
+   * @param {Float64Array} coefs - Polynomial coefficients
+   * @param {number} interval - Interval value used as x
+   * @returns {number} Normalized fitness
+   */
   _normalizeFitness(obj, coefs, interval) {
     const x = interval, x2 = x * x, x3 = x2 * x;
     return obj - (coefs[0] + coefs[1] * x + coefs[2] * x2 + coefs[3] * x3);
   }
 
+  /**
+   * Computes wrapped gap confidence around a candidate beat position.
+   * @param {Float64Array} wrappedOnsets - Onset strengths folded by interval
+   * @param {Float64Array} windowArr - Hamming window coefficients
+   * @param {number} windowSize - Window length
+   * @param {number} interval - Beat interval in frames
+   * @param {number} gapPos - Candidate position within the interval
+   * @returns {number} Confidence area around the gap
+   */
   _gapConfidence(wrappedOnsets, windowArr, windowSize, interval, gapPos) {
     const half = windowSize >> 1;
     let area = 0.0;
@@ -19279,6 +20108,17 @@ class BpmDetector {
     return area;
   }
 
+  /**
+   * Computes downsampled tempo confidence for one interval.
+   * @param {Array} onsets - Detected onsets
+   * @param {Float64Array} wrappedOnsets - Scratch buffer for folded strengths
+   * @param {Int32Array} wrappedPos - Scratch buffer for folded positions
+   * @param {Float64Array} windowArr - Hamming window coefficients
+   * @param {number} windowSize - Window length
+   * @param {number} interval - Beat interval in frames
+   * @param {number} downsample - Right-shift downsample factor
+   * @returns {number} Highest confidence found
+   */
   _getConfidenceForInterval(onsets, wrappedOnsets, wrappedPos, windowArr, windowSize, interval, downsample) {
     const nOn = onsets.length;
     // clear
@@ -19303,6 +20143,16 @@ class BpmDetector {
     return highest;
   }
 
+  /**
+   * Computes full-resolution tempo confidence for one interval.
+   * @param {Array} onsets - Detected onsets
+   * @param {Float64Array} wrappedOnsets - Scratch buffer for folded strengths
+   * @param {Int32Array} wrappedPos - Scratch buffer for folded positions
+   * @param {Float64Array} windowArr - Hamming window coefficients
+   * @param {number} windowSize - Window length
+   * @param {number} interval - Beat interval in frames
+   * @returns {number} Highest confidence found
+   */
   _getConfidenceForIntervalFine(onsets, wrappedOnsets, wrappedPos, windowArr, windowSize, interval) {
     const nOn = onsets.length;
     for (let i = 0; i < interval && i < wrappedOnsets.length; i++) wrappedOnsets[i] = 0;
@@ -19324,10 +20174,33 @@ class BpmDetector {
     return highest;
   }
 
+  /**
+   * Converts an interval index into a BPM value.
+   * @param {number} samplerate - Audio sample rate
+   * @param {number} intervalIndex - Offset into the interval range
+   * @param {number} minInterval - Minimum interval in frames
+   * @returns {number} Tempo in beats per minute
+   */
   _intervalToBPM(samplerate, intervalIndex, minInterval) {
     return (samplerate * 60.0) / (intervalIndex + minInterval);
   }
 
+  /**
+   * Fills fine-grained fitness values for an interval range.
+   * @param {Float64Array} fitness - Fitness buffer
+   * @param {Float64Array} coefs - Polynomial normalization coefficients
+   * @param {Array} onsets - Detected onsets
+   * @param {Float64Array} wrappedOnsets - Scratch buffer for folded strengths
+   * @param {Int32Array} wrappedPos - Scratch buffer for folded positions
+   * @param {Float64Array} windowArr - Hamming window coefficients
+   * @param {number} windowSize - Window length
+   * @param {number} samplerate - Audio sample rate
+   * @param {number} minInterval - Minimum interval in frames
+   * @param {number} numIntervals - Number of interval slots
+   * @param {number} begin - Inclusive start index
+   * @param {number} end - Exclusive end index
+   * @returns {{begin:number, end:number}} Clamped range that was processed
+   */
   _fillIntervalRange(fitness, coefs, onsets, wrappedOnsets, wrappedPos, windowArr, windowSize, samplerate, minInterval, numIntervals, begin, end) {
     begin = Math.max(begin, 0);
     end = Math.min(end, numIntervals);
@@ -19342,6 +20215,13 @@ class BpmDetector {
     return { begin, end };
   }
 
+  /**
+   * Finds the highest-fitness interval index in a range.
+   * @param {Float64Array} fitness - Fitness buffer
+   * @param {number} begin - Inclusive start index
+   * @param {number} end - Exclusive end index
+   * @returns {number} Index with the highest fitness
+   */
   _findBestInterval(fitness, begin, end) {
     let best = begin;
     let highest = -Infinity;
@@ -19351,6 +20231,10 @@ class BpmDetector {
     return best;
   }
 
+  /**
+   * Removes tempo candidates that duplicate another at half or double BPM.
+   * @param {Array<{bpm:number}>} tempo - Candidate list modified in place
+   */
   _removeDuplicates(tempo) {
     for (let i = 0; i < tempo.length; i++) {
       const bpm = tempo[i].bpm, doubled = bpm * 2.0, halved = bpm * 0.5;
@@ -19362,6 +20246,18 @@ class BpmDetector {
     }
   }
 
+  /**
+   * Computes normalized confidence for a specific BPM value.
+   * @param {Array} onsets - Detected onsets
+   * @param {Float64Array} wrappedOnsets - Scratch buffer for folded strengths
+   * @param {Int32Array} wrappedPos - Scratch buffer for folded positions
+   * @param {Float64Array} windowArr - Hamming window coefficients
+   * @param {number} windowSize - Window length
+   * @param {number} samplerate - Audio sample rate
+   * @param {number} bpm - Tempo to evaluate
+   * @param {Float64Array} coefs - Polynomial normalization coefficients
+   * @returns {number} Confidence for the BPM
+   */
   _getConfidenceForBPM(onsets, wrappedOnsets, wrappedPos, windowArr, windowSize, samplerate, bpm, coefs) {
     const nOn = onsets.length;
     const intervalf = samplerate * 60.0 / bpm;
@@ -19387,6 +20283,17 @@ class BpmDetector {
     return highest;
   }
 
+  /**
+   * Rounds candidate BPMs when the rounded value keeps comparable confidence.
+   * @param {Array<{bpm:number}>} tempo - Candidate list modified in place
+   * @param {Array} onsets - Detected onsets
+   * @param {Float64Array} wrappedOnsets - Scratch buffer for folded strengths
+   * @param {Int32Array} wrappedPos - Scratch buffer for folded positions
+   * @param {Float64Array} windowArr - Hamming window coefficients
+   * @param {number} windowSize - Window length
+   * @param {number} samplerate - Audio sample rate
+   * @param {Float64Array} coefs - Polynomial normalization coefficients
+   */
   _roundBPMValues(tempo, onsets, wrappedOnsets, wrappedPos, windowArr, windowSize, samplerate, coefs) {
     for (let t = 0; t < tempo.length; t++) {
       const roundBPM = Math.round(tempo[t].bpm);
@@ -19401,6 +20308,12 @@ class BpmDetector {
     }
   }
 
+  /**
+   * Estimates the top BPM candidates from detected onsets.
+   * @param {Array<{pos:number, strength:number}>} onsets - Detected onsets
+   * @param {number} samplerate - Audio sample rate
+   * @returns {Array<{bpm:number, offset:number, fitness:number}>} Ranked candidates
+   */
   _calculateBPM(onsets, samplerate) {
     const tempo = [];
     if (!onsets || onsets.length < 2) return tempo;
@@ -19474,6 +20387,11 @@ class BpmDetector {
   // --------------------------------------------------------------------------------------------
   // Offset estimation (ported)
 
+  /**
+   * Placeholder slope buffer initializer retained for ArrowVortex parity.
+   * @param {Float32Array} samples - Mono audio samples
+   * @param {Float64Array} out - Destination slope buffer
+   */
   _computeSlopes(samples, out) {
     const n = samples.length;
     const samplerateApprox = 44100; // not passed; window is relative but AV uses samplerate/20
@@ -19481,6 +20399,13 @@ class BpmDetector {
     for (let i = 0; i < n; i++) out[i] = 0;
   }
 
+  /**
+   * Estimates beat offsets for candidate tempos.
+   * @param {Float32Array} samples - Mono audio samples
+   * @param {number} samplerate - Audio sample rate
+   * @param {Array} onsets - Detected onsets
+   * @param {Array<{bpm:number, offset:number}>} tempo - Candidates updated in place
+   */
   _calculateOffset(samples, samplerate, onsets, tempo) {
     if (!tempo.length) return;
 
@@ -19508,6 +20433,18 @@ class BpmDetector {
     }
   }
 
+  /**
+   * Finds the strongest phase offset for a BPM using folded onsets.
+   * @param {Array} onsets - Detected onsets
+   * @param {Float64Array} wrappedOnsets - Scratch buffer for folded strengths
+   * @param {Int32Array} wrappedPos - Scratch buffer for folded positions
+   * @param {Float64Array} windowArr - Hamming window coefficients
+   * @param {number} windowSize - Window length
+   * @param {number} bufferSize - Folded buffer length
+   * @param {number} samplerate - Audio sample rate
+   * @param {number} bpm - Tempo to evaluate
+   * @returns {number} Offset in seconds
+   */
   _getBaseOffsetValue(onsets, wrappedOnsets, wrappedPos, windowArr, windowSize, bufferSize, samplerate, bpm) {
     const nOn = onsets.length;
     const intervalf = samplerate * 60.0 / bpm;
@@ -19536,6 +20473,12 @@ class BpmDetector {
     return offsetPos / samplerate;
   }
 
+  /**
+   * Computes a positive amplitude-slope envelope for offset refinement.
+   * @param {Float32Array} samples - Mono audio samples
+   * @param {Float64Array} out - Destination slope buffer
+   * @param {number} samplerate - Audio sample rate
+   */
   _fillSlopes(samples, out, samplerate) {
     const n = samples.length;
     out.fill(0);
@@ -19560,6 +20503,14 @@ class BpmDetector {
     }
   }
 
+  /**
+   * Chooses between an offset and its offbeat based on average slope strength.
+   * @param {Float64Array} slopes - Slope envelope
+   * @param {number} samplerate - Audio sample rate
+   * @param {number} offset - Candidate offset in seconds
+   * @param {number} bpm - Tempo in beats per minute
+   * @returns {number} Adjusted offset in seconds
+   */
   _adjustForOffbeats(slopes, samplerate, offset, bpm) {
     const n = slopes.length;
     const secondsPerBeat = 60.0 / bpm;
@@ -19584,6 +20535,14 @@ class BpmDetector {
   // --------------------------------------------------------------------------------------------
   // Polynomial fit (ported from ArrowVortex Core/Polyfit.h specialized version)
 
+  /**
+   * Fits a polynomial trend to coarse fitness samples.
+   * @param {number} degree - Polynomial degree
+   * @param {Float64Array} inValues - Fitness samples
+   * @param {number} numIntervals - Number of interval slots
+   * @param {number} offsetX - X offset for the first interval
+   * @returns {Float64Array} Polynomial coefficients
+   */
   _polyfitSpecial(degree, inValues, numIntervals, offsetX) {
     degree = degree + 1; // coefficients count
 
@@ -19647,6 +20606,13 @@ class BpmDetector {
     return coefs;
   }
 
+  /**
+   * Solves a dense linear system with Gaussian elimination and pivoting.
+   * @param {Array<Float64Array>} A - Coefficient matrix rows
+   * @param {Float64Array} b - Right-hand side vector
+   * @param {number} n - Matrix dimension
+   * @returns {Float64Array} Solution vector
+   */
   _solveLinearSystem(A, b, n) {
     // A: array of Float64Array rows (n x n), b: Float64Array(n)
     const M = [];
@@ -19816,6 +20782,14 @@ class StepGenerator {
     return { placed, removed };
   }
 
+  /**
+   * Builds onset energy keyed by quantized beat.
+   * @param {Object} editor - Editor instance
+   * @param {number} startBeat - First beat in range
+   * @param {number} endBeat - Last beat in range
+   * @param {number} maxStep - Step size used for quantization
+   * @returns {Object} Map of quantized beat keys to onset strength
+   */
   static _buildOnsetEnergy(editor, startBeat, endBeat, maxStep) {
     const map = new Map();
     const onsetBeats = [];
@@ -19843,6 +20817,11 @@ class StepGenerator {
     return { map, onsetBeats };
   }
 
+  /**
+   * Downmixes an AudioBuffer to mono samples.
+   * @param {AudioBuffer} audioBuffer - Source audio buffer
+   * @returns {Float32Array} Mono samples
+   */
   static _mono(audioBuffer) {
     const chs = audioBuffer.numberOfChannels || 1;
     const len = audioBuffer.length;
@@ -19866,6 +20845,11 @@ class StepGenerator {
     return out;
   }
 
+  /**
+   * Builds a Hann window of the given size.
+   * @param {number} size - Window length in samples
+   * @returns {Float64Array} Window coefficients
+   */
   static _hann(size) {
     const w = new Float64Array(size);
     const t = (2 * Math.PI) / (size - 1);
@@ -19873,6 +20857,11 @@ class StepGenerator {
     return w;
   }
 
+  /**
+   * Performs an in-place radix-2 FFT on the real and imaginary arrays.
+   * @param {Float64Array} re - Real components (modified in place)
+   * @param {Float64Array} im - Imaginary components (modified in place)
+   */
   static _fft(re, im) {
     const n = re.length;
     for (let i = 1, j = 0; i < n; i++) {
@@ -19905,6 +20894,12 @@ class StepGenerator {
     }
   }
 
+  /**
+   * Detects onset positions using spectral flux and peak picking.
+   * @param {Float32Array} samples - Mono audio samples
+   * @param {number} samplerate - Sample rate of the audio
+   * @returns {Array<{pos:number, strength:number}>} Detected onsets
+   */
   static _findOnsets(samples, samplerate) {
     const n = samples.length;
     if (n < 2048) return [];
@@ -19964,10 +20959,27 @@ class StepGenerator {
     return out;
   }
 
+  /**
+   * Builds a stable lookup key for a quantized beat.
+   * @param {number} beat - Quantized beat value
+   * @returns {number} Integer key for the beat
+   */
   static _key(beat) {
     return Math.round(beat * 10000);
   }
 
+  /**
+   * Selects candidate beats from onsets, subdivision rules, or uniform grids.
+   * @param {Object} editor - Editor instance
+   * @param {number} startBeat - First beat in range
+   * @param {number} endBeat - Last beat in range
+   * @param {number} maxStep - Maximum step size
+   * @param {boolean} autoSnap - Whether to snap to subdivisions
+   * @param {number} rating - Difficulty rating (1-20)
+   * @param {string} style - Note style name
+   * @param {Object} onsetData - Onset energy and beat data
+   * @returns {Array<number>} Unique candidate beats
+   */
   static _selectCandidates(editor, startBeat, endBeat, maxStep, autoSnap, rating, style, onsetData) {
     const onsetEnergy = (onsetData && onsetData.map) ? onsetData.map : (onsetData instanceof Map ? onsetData : new Map());
     const onsetBeats = (onsetData && onsetData.onsetBeats) ? onsetData.onsetBeats : [];
@@ -20052,12 +21064,25 @@ class StepGenerator {
     return uniq;
   }
 
+  /**
+   * Aligns a step to a multiple of the maximum step.
+   * @param {number} step - Step value to align
+   * @param {number} maxStep - Maximum step size
+   * @returns {number} Aligned step value
+   */
   static _alignStep(step, maxStep) {
     // make step a multiple of maxStep
     const r = Math.round(step / maxStep);
     return Math.max(maxStep, r * maxStep);
   }
 
+  /**
+   * Quantizes an onset beat to the simplest subdivision that stays close.
+   * @param {number} beat - Onset beat value
+   * @param {Array<number>} allowed - Candidate step sizes
+   * @param {number} maxStep - Maximum step size
+   * @returns {number} Quantized beat value
+   */
   static _quantizeOnset(beat, allowed, maxStep) {
     const minStepBeat = Math.round(beat / maxStep) * maxStep;
     let minErr = Math.abs(minStepBeat - beat);
@@ -20075,6 +21100,14 @@ class StepGenerator {
     return minStepBeat;
   }
 
+  /**
+   * Computes a minimum spacing between generated steps based on rating and style.
+   * @param {number} rating - Difficulty rating (1-20)
+   * @param {string} style - Note style name
+   * @param {number} maxStep - Maximum step size
+   * @param {number} density - Approximate notes per beat
+   * @returns {number} Minimum gap in beats
+   */
   static _minGapFor(rating, style, maxStep, density) {
     const d = Math.max(density || 1, 0.25);
     let gap = Math.max(maxStep, (1 / d) * 0.65);
@@ -20092,6 +21125,13 @@ class StepGenerator {
     return gap;
   }
 
+  /**
+   * Filters onset beats that fall within the given range.
+   * @param {Array<{beat:number, strength:number}>} onsetBeats - Onset list
+   * @param {number} start - Inclusive start beat
+   * @param {number} end - Exclusive end beat
+   * @returns {Array<{beat:number, strength:number}>} In-range onsets
+   */
   static _getOnsetsInRange(onsetBeats, start, end) {
     if (!onsetBeats || !onsetBeats.length) return [];
     const out = [];
@@ -20102,6 +21142,14 @@ class StepGenerator {
     return out;
   }
 
+  /**
+   * Scores how well a beat aligns with nearby onsets.
+   * @param {number} beat - Candidate beat value
+   * @param {Array<{beat:number, strength:number}>} onsetBeats - Onset list
+   * @param {number} gridStep - Step size of the candidate grid
+   * @param {number} maxStep - Maximum step size
+   * @returns {number} Alignment score
+   */
   static _scoreGridPoint(beat, onsetBeats, gridStep, maxStep) {
     if (!onsetBeats || !onsetBeats.length) return 0;
     const tol = Math.max(maxStep * 0.51, (gridStep || maxStep) * 0.3);
@@ -20116,6 +21164,12 @@ class StepGenerator {
     return score;
   }
 
+  /**
+   * Estimates a density target (notes per beat) from rating and style.
+   * @param {number} rating - Difficulty rating (1-20)
+   * @param {string} style - Note style name
+   * @returns {number} Density value
+   */
   static _densityFor(rating, style) {
     // approximate notes per beat (conservative: 8 ~ Hard, 13 ~ Challenge)
     let base;
@@ -20133,6 +21187,12 @@ class StepGenerator {
     return Math.max(0.25, Math.min(7, base));
   }
 
+  /**
+   * Picks a subdivision step appropriate for the rating.
+   * @param {number} rating - Difficulty rating (1-20)
+   * @param {Array<number>} allowed - Candidate step sizes
+   * @returns {number} Selected step value
+   */
   static _subdivForRating(rating, allowed) {
     // pick from allowed (sorted desc = larger step) based on rating
     if (rating <= 3) return allowed[0] || 1;
@@ -20142,6 +21202,16 @@ class StepGenerator {
     return allowed[allowed.length-1];
   }
 
+  /**
+   * Chooses the best subdivision for a segment based on onset alignment.
+   * @param {Array<{beat:number, strength:number}>} segOnsets - Onset list for the segment
+   * @param {number} segStart - Segment start beat
+   * @param {number} segEnd - Segment end beat
+   * @param {number} maxStep - Maximum step size
+   * @param {Array<number>} allowed - Candidate step sizes
+   * @param {number} rating - Difficulty rating (1-20)
+   * @returns {number} Selected step value
+   */
   static _subdivForSegment(segOnsets, segStart, segEnd, maxStep, allowed, rating) {
     // compare alignment of actual onsets against candidate subdivisions
     let best = this._subdivForRating(rating, allowed);
@@ -20174,6 +21244,14 @@ class StepGenerator {
     return best;
   }
 
+  /**
+   * Places generated notes into the note array.
+   * @param {Object} editor - Editor instance
+   * @param {Array<Object>} notesArr - Note array to update
+   * @param {Array<number>} candidates - Candidate beats to place
+   * @param {Object} opt - Placement options (rating, style, allowJumps, endBeat, overwriteOnly)
+   * @returns {number} Number of placed notes
+   */
   static _placeNotes(editor, notesArr, candidates, opt) {
     const { rating, style, allowJumps, endBeat, overwriteOnly } = opt;
     let placed = 0;
@@ -20198,6 +21276,13 @@ class StepGenerator {
     return placed;
   }
 
+  /**
+   * Computes the chance of creating a jump note for the given rating and style.
+   * @param {number} rating - Difficulty rating (1-20)
+   * @param {string} style - Note style name
+   * @param {boolean} allowJumps - Whether jumps are allowed
+   * @returns {number} Jump probability between 0 and 1
+   */
   static _jumpProb(rating, style, allowJumps) {
     if (!allowJumps) return 0;
     let p = Math.max(0, (rating - 5) * 0.02);
@@ -20210,6 +21295,13 @@ class StepGenerator {
     return Math.max(0, Math.min(0.35, p));
   }
 
+  /**
+   * Picks columns for a note or jump based on style and recent columns.
+   * @param {Array<number>} lastCols - Recently used column indices
+   * @param {string} style - Note style name
+   * @param {number} count - Number of columns to pick (1 or 2)
+   * @returns {Array<number>} Selected column indices
+   */
   static _pickColumn(lastCols, style, count) {
     const all = [0,1,2,3];
     let pool = all.slice();
@@ -20233,6 +21325,14 @@ class StepGenerator {
     return [pool[Math.floor(Math.random() * pool.length)]];
   }
 
+  /**
+   * Inserts or replaces a note in the note array.
+   * @param {Object} editor - Editor instance
+   * @param {Array<Object>} notesArr - Note array to update
+   * @param {Object} spec - Note specification (beat and column)
+   * @param {boolean} overwriteOnly - When true, only overwrite existing notes
+   * @returns {boolean} True when the note was inserted
+   */
   static _insertNote(editor, notesArr, spec, overwriteOnly) {
     const beat = spec.beat;
     const column = spec.column;
@@ -23273,6 +24373,9 @@ class FullScreenAudioVisualizer {
     this.setupAudioAnalysis();
   }
 
+  /**
+   * Initializes the Web Audio analyser, buffers, and source connection.
+   */
   setupAudioAnalysis() {
     try {
       if (!this.audioContext) {
@@ -23305,6 +24408,9 @@ class FullScreenAudioVisualizer {
     }
   }
 
+  /**
+   * Connects the audio element to the analyser, replacing any existing source.
+   */
   connectAudioSource() {
     if (!this.audioElement || !this.analyser) return;
     
@@ -23320,6 +24426,10 @@ class FullScreenAudioVisualizer {
     }
   }
 
+  /**
+   * Replaces the analyzed audio element and reconnects it when active.
+   * @param {HTMLAudioElement} audioElement - New audio element to analyze
+   */
   setAudioSource(audioElement) {
     this.audioElement = audioElement;
     if (this.isActive && audioElement) {
@@ -23376,7 +24486,9 @@ class FullScreenAudioVisualizer {
     }
   }
 
-  // Bars visualization implementation
+  /**
+   * Draws frequency bars across the full width of the screen.
+   */
   drawBars() {
     const totalBars = Math.floor(game.width / (this.options.barWidth + this.options.barSpacing));
     const startX = (game.width - (totalBars * (this.options.barWidth + this.options.barSpacing))) / 2;
@@ -23399,7 +24511,9 @@ class FullScreenAudioVisualizer {
     }
   }
 
-  // Symmetrical bars visualization (mirrored from center)
+  /**
+   * Draws mirrored frequency bars centered on the horizontal midpoint.
+   */
   drawSymmetricalBars() {
     const totalBars = Math.floor(game.width / (this.options.barWidth + this.options.barSpacing));
     const barsPerSide = Math.floor(totalBars / 2);
@@ -23428,7 +24542,9 @@ class FullScreenAudioVisualizer {
     }
   }
 
-  // Waveform visualization implementation
+  /**
+   * Draws a time-domain waveform across the screen.
+   */
   drawWaveform() {
     const waveformData = new Uint8Array(this.bufferLength);
     this.analyser.getByteTimeDomainData(waveformData);
@@ -23452,7 +24568,9 @@ class FullScreenAudioVisualizer {
     }
   }
 
-  // Circular visualization implementation
+  /**
+   * Draws radial frequency lines arranged in a circle.
+   */
   drawCircularVisualizer() {
     const centerX = game.width / 2;
     const centerY = game.height / 2;
@@ -23476,7 +24594,14 @@ class FullScreenAudioVisualizer {
     }
   }
 
-  // Individual bar drawing method
+  /**
+   * Draws one frequency bar with brightness scaled by its intensity.
+   * @param {number} x - Bar left position in pixels
+   * @param {number} y - Bar top position in pixels
+   * @param {number} width - Bar width in pixels
+   * @param {number} height - Bar height in pixels
+   * @param {number} intensity - Normalized intensity from 0 to 1
+   */
   drawBar(x, y, width, height, intensity) {
     const baseColor = this.options.barColor;
     const brightness = 0.3 + (intensity * 0.7);
@@ -23640,6 +24765,7 @@ class FullScreenAudioVisualizer {
  * @class SMFile
  * @category Parser Classes
  * @summary StepMania .SM file parsing and generation
+ * @constructor
  * @features
  * Parses .SM content from local (baseUrl) or external (file map) sources
  * Generates complete .SM file content from internal song data
@@ -23894,6 +25020,15 @@ class SMFile {
     return out;
   }
 
+  /**
+   * Resolves a media filename through a custom resolver, file map, or base URL.
+   * @param {string} filename - Media filename referenced by the .SM file
+   * @param {Object} source - Source adapter containing baseUrl, files, and/or resolveFile
+   * @param {Object} [out] - Parsed song object receiving resolved file URL mappings
+   * @param {Object} [opts={}] - Resolution options
+   * @param {boolean} [opts.forLyrics=false] - Skip storing the URL in out.fileUrls
+   * @returns {Object|null} Object with url and file properties, or null if unresolved
+   */
   static resolveMedia(filename, source, out, opts = {}) {
     if (!filename) return null;
     if (source.resolveFile) {
@@ -23924,9 +25059,26 @@ class SMFile {
     return null;
   }
 
+  /**
+   * Loads text content from a URL through FileTools.
+   * @param {string} url - URL to fetch
+   * @returns {Promise<string|null>} Resolves with the text content or null on failure
+   */
   static async loadTextFile(url) { return FileTools.loadTextFile(url); }
+
+  /**
+   * Reads the text content of a File object through FileTools.
+   * @param {File|Object} file - File object to read
+   * @returns {Promise<string>} Resolves with the text content
+   */
   static async readFileContent(file) { return FileTools.readTextFile(file); }
 
+  /**
+   * Builds a resolvable URL from a filename and optional base URL.
+   * @param {string} filename - Filename or absolute URL
+   * @param {string} baseUrl - Base URL to prepend for relative filenames
+   * @returns {string} Resolved filename or URL
+   */
   static resolveFileUrl(filename, baseUrl) {
     if (!filename) return '';
     if (filename.startsWith('http://') || filename.startsWith('https://') || filename.startsWith('//') || filename.startsWith('file://') || filename.startsWith('blob:') || filename.startsWith('data:')) return filename;
@@ -23935,10 +25087,24 @@ class SMFile {
     return filename;
   }
 
+  /**
+   * Finds the BPM change active at the given beat or second value.
+   * @param {Array<Object>} bpmChanges - Sorted BPM change entries
+   * @param {number} time - Beat or second value to look up
+   * @param {string} valueType - Entry property to compare ('beat' or 'sec')
+   * @returns {Object|undefined} BPM change active at the requested time
+   */
   static getLastBpm(bpmChanges, time, valueType) {
     return bpmChanges.find((e, i, a) => i + 1 == a.length || a[i + 1][valueType] >= time);
   }
 
+  /**
+   * Converts a beat position to seconds using BPM changes and stops.
+   * @param {Array<Object>} bpmChanges - BPM change entries
+   * @param {Array<Object>} stops - Stop entries
+   * @param {number} beat - Beat position to convert
+   * @returns {number} Time in seconds at the given beat
+   */
   static beatToSec(bpmChanges, stops, beat) {
     if (!bpmChanges || bpmChanges.length === 0) return beat;
     const b = SMFile.getLastBpm(bpmChanges, beat, 'beat');
@@ -24005,6 +25171,12 @@ class SMFile {
     return smContent;
   }
 
+  /**
+   * Generates the #NOTES section for one difficulty.
+   * @param {Object} difficulty - Difficulty descriptor with type and rating
+   * @param {Array<Object>} notes - Note objects belonging to the difficulty
+   * @returns {string} Complete #NOTES section text
+   */
   static generateNotesSection(difficulty, notes) {
     const processedNotes = this.processFreezeNotes(notes);
     let notesContent = `#NOTES:\n`;
@@ -24031,6 +25203,11 @@ class SMFile {
     return notesContent;
   }
 
+  /**
+   * Returns a copy of the notes with hold/freeze tail notes appended.
+   * @param {Array<Object>} notes - Note objects to process
+   * @returns {Array<Object>} Sorted note list including generated tail notes
+   */
   static processFreezeNotes(notes) {
     const processedNotes = [...notes];
     const freezeTails = [];
@@ -24044,6 +25221,12 @@ class SMFile {
     return processedNotes;
   }
 
+  /**
+   * Converts notes in a measure to StepMania row text.
+   * @param {Array<Object>} notes - Notes inside the measure
+   * @param {number} measureNum - Measure number being rendered
+   * @returns {string} Newline-separated row text for the measure
+   */
   static convertMeasureToSM(notes, measureNum) {
     const normalizedNotes = notes.map(note => ({ ...note, beatInMeasure: note.beat - (measureNum * 4) }));
     const beatPositions = normalizedNotes.map(n => n.beatInMeasure);
@@ -24083,18 +25266,35 @@ class SMFile {
     return rowArray.join('\n');
   }
 
+  /**
+   * Finds the smallest standard beat resolution that represents a beat offset.
+   * @param {number} beat - Beat offset within the measure
+   * @returns {number} Resolution value used for row generation
+   */
   static getBeatResolution(beat) {
     const divisions = [1, 2, 4, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192];
     for (const division of divisions) if (this.isBeatDivision(beat, division)) return 4 / division;
     return 4 / divisions[divisions.length - 1];
   }
 
+  /**
+   * Checks whether a beat offset aligns with a given division.
+   * @param {number} beat - Beat offset within the measure
+   * @param {number} division - Division value to test
+   * @returns {boolean} True when the beat aligns with the division
+   */
   static isBeatDivision(beat, division) {
     const epsilon = 0.0001;
     const remainder = (beat * division) % 4;
     return Math.abs(remainder) < epsilon || Math.abs(remainder - 4) < epsilon;
   }
 
+  /**
+   * Renders a measure using a custom row count when standard resolutions are insufficient.
+   * @param {Array<Object>} notes - Normalized notes with beatInMeasure offsets
+   * @param {number} totalRows - Total rows to generate for the measure
+   * @returns {string} Newline-separated row text for the measure
+   */
   static generateCustomResolutionMeasure(notes, totalRows) {
     const rowsPerBeat = totalRows / 4;
     const rowArray = new Array(totalRows);
@@ -24412,9 +25612,22 @@ class FileTools {
   }
   
   // NOTE: Kept for compatibility
+  /**
+   * Reads a File object as a binary string-backed Uint8Array.
+   * @deprecated Kept only for backward compatibility; use readAsBinaryString instead.
+   * @param {File} file - The File object to read
+   * @returns {Promise<Uint8Array>} The binary content as a Uint8Array
+   */
   static readBinaryFile(file) {
     return FileTools.readAsBinaryString(file);
   }
+
+  /**
+   * Reads a File object as UTF-8 text.
+   * @deprecated Kept only for backward compatibility; use readAsText instead.
+   * @param {File} file - The File object to read
+   * @returns {Promise<string>} Resolves with the text content
+   */
   static readTextFile(file) {
     return FileTools.readAsText(file);
   }
@@ -24581,16 +25794,25 @@ class FileTools {
  * beat positions.
  */
 class PadManiacsJSON {
-  // TODO: Document this entire class
-  
+  /** @type {number} Current sidecar format version */
   static VERSION = 1;
   
+  /** @returns {string} Sidecar filename used for PadManiacs metadata */
   static get FILENAME() { return "padmaniacs.json"; }
 
+  /**
+   * Creates an empty sidecar data object.
+   * @returns {Object} Empty sidecar object with version and empty markers array
+   */
   static createEmpty() {
     return { version: PadManiacsJSON.VERSION, markers: [] };
   }
 
+  /**
+   * Parses sidecar content from JSON text or an already parsed object.
+   * @param {string|Object} content - JSON text or data object to parse
+   * @returns {Object} Normalized sidecar data with numeric beat markers
+   */
   static parse(content) {
     if (!content) return this.createEmpty();
     try {
@@ -24612,6 +25834,11 @@ class PadManiacsJSON {
     }
   }
 
+  /**
+   * Serializes sidecar data to formatted JSON text.
+   * @param {Object} data - Sidecar data to serialize
+   * @returns {string} Pretty-printed JSON string
+   */
   static stringify(data) {
     const out = data && typeof data === "object" ? data : this.createEmpty();
     if (!Array.isArray(out.markers)) out.markers = [];
@@ -24619,6 +25846,12 @@ class PadManiacsJSON {
     return JSON.stringify(out, null, 2);
   }
 
+  /**
+   * Loads padmaniacs.json from a directory entry when present.
+   * @param {Object} fileSystem - File system helper with listFiles/getFile/readFileContent
+   * @param {Object} dirEntry - Directory entry to search
+   * @returns {Promise<Object>} Parsed sidecar data, or empty data when missing/unreadable
+   */
   static async loadFromDirectory(fileSystem, dirEntry) {
     try {
       const files = await fileSystem.listFiles(dirEntry);
@@ -24632,6 +25865,13 @@ class PadManiacsJSON {
     }
   }
 
+  /**
+   * Writes sidecar data as padmaniacs.json into a directory.
+   * @param {Object} fileSystem - File system helper with saveFile
+   * @param {Object} dirEntry - Destination directory entry
+   * @param {Object} data - Sidecar data to save
+   * @returns {Promise<boolean>} True when saved successfully
+   */
   static async saveToDirectory(fileSystem, dirEntry, data) {
     try {
       const content = this.stringify(data);
@@ -24643,6 +25883,11 @@ class PadManiacsJSON {
     }
   }
 
+  /**
+   * Loads sidecar data from a file map keyed by filename.
+   * @param {Object} files - File map containing an optional padmaniacs.json entry
+   * @returns {Promise<Object>} Parsed sidecar data, or empty data when missing/unreadable
+   */
   static async loadFromFileMap(files) {
     if (!files) return this.createEmpty();
     try {
@@ -24659,6 +25904,11 @@ class PadManiacsJSON {
     }
   }
 
+  /**
+   * Loads sidecar data from a JSZip archive.
+   * @param {Object} zipContent - JSZip archive to search
+   * @returns {Promise<Object>} Parsed sidecar data, or empty data when missing/unreadable
+   */
   static async loadFromZip(zipContent) {
     try {
       let entry = zipContent.file(this.FILENAME);
@@ -24941,6 +26191,11 @@ class AddonManager {
     }
   }
   
+  /**
+   * Loads a text file from a URL via XMLHttpRequest.
+   * @param {string} url - URL of the text file to load
+   * @returns {Promise<string|null>} File content, or null on failure
+   */
   async loadTextFile(url) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -24957,6 +26212,11 @@ class AddonManager {
     });
   }
 
+  /**
+   * Reads a file as text using a FileReader.
+   * @param {Object} file - File object to read
+   * @returns {Promise<string>} File content
+   */
   async readFileContent(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -25728,6 +26988,13 @@ class Boot {
         frameHeight: 9
       },
       {
+        key: "ui_jukebox_now_playing",
+        url: "ui/jukebox_now_playing.png",
+        type: "spritesheet",
+        frameWidth: 11,
+        frameHeight: 6
+      },
+      {
         key: "ui_addon_no_image",
         url: "ui/addon_no_image.png",
       },
@@ -26254,6 +27521,7 @@ class LoadPlatform {
    * the device to be ready, otherwise it builds the folder structure immediately.
    */
   async create() {
+    /** @type {ProgressText} Bilingual progress text shown during startup. */
     this.progressText = new ProgressText("");
     
     if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA && typeof window.cordova == 'undefined') {
@@ -26275,6 +27543,7 @@ class LoadPlatform {
    * a back button handler for mobile devices once the Cordova device is ready.
    */
   loadScript() {
+    /** @type {LoadingDots} Animated loading indicator dots. */
     this.loadingDots = new LoadingDots();
     
     this.progressText.write(__("Initializing filesystem...||Inicializando Sistema de Archivos..."));
@@ -26301,6 +27570,7 @@ class LoadPlatform {
   async createFolderStructure() {
     if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
       try {
+        /** @type {FileSystemTools} Platform filesystem helper. */
         this.fileSystemTools = new FileSystemTools();
         const fileSystem = this.fileSystemTools;
   
@@ -26592,9 +27862,11 @@ class LoadExternalSongs {
     /** @type {Set<string>} Names of directories currently being loaded */
     this.currentlyLoading = new Set();
 
+    /** @type {FileSystemTools} Filesystem helper used to enumerate song directories. */
     this.fileSystem = new FileSystemTools();
     
     if (CURRENT_ENVIRONMENT == ENVIRONMENT.CORDOVA || CURRENT_ENVIRONMENT == ENVIRONMENT.NWJS || CURRENT_ENVIRONMENT == ENVIRONMENT.PYWEBVIEW || CURRENT_ENVIRONMENT == ENVIRONMENT.NODE_FIREFOX) {
+      /** @type {string} Relative path of the external songs directory. */
       this.targetDirectory = EXTERNAL_DIRECTORY + SONGS_DIRECTORY;
       this.loadSongsFromStorage();
     } else {
@@ -27560,6 +28832,7 @@ class Title {
     gamepad.update();
 
     if (this.introEnded && !this.outroStarted && (mouse.pressed.left || gamepad.pressed.any)) {
+      /** @type {boolean} Whether the logo outro animation has started */
       this.outroStarted = true;
       this.text.alpha = 0;
       
@@ -29242,7 +30515,9 @@ class ChartModifiers {
    * @param {...*} returnParams - Params to forward when restarting the return state
    */
   init(returnState = "Settings", ...returnParams) {
+    /** @type {string} Name of the state to return to after applying */
     this.returnState = returnState;
+    /** @type {Array<*>} Params to forward when restarting the return state */
     this.returnParams = returnParams;
   }
   
@@ -29887,6 +31162,7 @@ class Keybindings {
     // Store pending info for conflict resolution
     const match = message.match(/P([12])/);
     if (match) {
+      /** @type {string} Player key currently being remapped for conflict resolution. */
       this._pendingPlayerKey = match[1] === '1' ? 'player1' : 'player2';
     }
     const keyMatch = message.match(/(UP|DOWN|LEFT|RIGHT|CONFIRM|CANCEL|START|SELECT)/);
@@ -29901,14 +31177,17 @@ class Keybindings {
         'START': 'start',
         'SELECT': 'select'
       };
+      /** @type {string} Mapping key currently being remapped for conflict resolution. */
       this._pendingMappingKey = keyMap[keyMatch[1]] || 'up';
     }
+    /** @type {number} Alternate binding index currently being remapped. */
     this._pendingIndex = 0;
     
     window.keyboardListener.onDown.add(keyDownListener, this);
     window.keyboardListener.onUp.add(keyUpListener, this);
     window.gamepadListener.onDown.add(gamepadListener, this);
     
+    /** @type {Object|null} Handles and cleanup callback for the active wait overlay. */
     this.waitOverlayElements = {
       overlay,
       instructionText,
@@ -30230,9 +31509,17 @@ class Keybindings {
  * @summary On-screen touch controls settings screen
  * @constructor
  * @features
- * 
+ * Range sliders for touch gamepad and rhythm pad size and opacity
+ * Toggle for showing the rhythm pad in landscape
+ * Changes are saved and applied live through CSS custom properties
  * @description
- * 
+ * The on-screen touch controls settings screen. It lets the player tune the touch gamepad
+ * and rhythm pad scale and opacity, adjust the vertical game position, and control whether
+ * the rhythm pad is visible in landscape orientation. Each change is persisted immediately
+ * and applied to the document CSS variables so the layout updates live.
+ * @example
+ * // Open the touch settings screen and return to Settings on back.
+ * game.state.start("TouchSettings", true, false, "Settings");
  */
 class TouchSettings {
   /**
@@ -30597,17 +31884,22 @@ class FileSelect {
   create() {
     game.camera.fadeIn(0x000000);
     
+    /** @type {BackgroundGradient} Ambient gradient behind the browser UI. */
     this.backgroundGradient = new BackgroundGradient();
+    /** @type {FuturisticLines} Decorative animated background lines. */
     this.futuristicLines = new FuturisticLines();
+    /** @type {NavigationHint} On-screen hint bar with contextual button labels. */
     this.navigationHint = new NavigationHint([
       { position: "left", icon: "cursor", text: __("NAVIGATE||NAVEGAR") },
       { position: "right", icon: "a", text: __("SELECT||SELECCIONAR") },
       { position: "right", icon: "b", text: this.allowCancel ? __("BACK/CANCEL||VOLVER/CANCELAR") : __("BACK||VOLVER") }
     ]);
     
+    /** @type {Text} Current directory path label. */
     this.pathText = new Text(4, 4, __("PATH: /||RUTA: /"), FONTS.default);
     this.pathText.wrap(180);
     
+    /** @type {Text} Message shown when the current directory is empty. */
     this.emptyFolderText = new Text(game.width / 2, game.height / 2, __("This folder is empty||Esta carpeta está vacía"), FONTS.shaded);
     this.emptyFolderText.anchor.set(0.5);
     this.emptyFolderText.visible = false;
@@ -30639,15 +31931,19 @@ class FileSelect {
       this.extensions = state.extensions;
     }
     if (state.history) {
+      /** @type {Array<string>|null} Saved directory paths to rebuild navigation history. */
       this._restoreHistory = state.history;
     }
     if (state.selectedIndex !== undefined) {
+      /** @type {number|undefined} Saved carousel selection index. */
       this._restoreSelectedIndex = state.selectedIndex;
     }
     if (state.scrollOffset !== undefined) {
+      /** @type {number|undefined} Saved carousel scroll offset. */
       this._restoreScrollOffset = state.scrollOffset;
     }
     if (state.currentPath) {
+      /** @type {string|null} Saved directory path to reopen. */
       this._restorePath = state.currentPath;
     }
   }
@@ -30663,6 +31959,7 @@ class FileSelect {
     this.emptyFolderText.visible = false;
     
     if (this.loadingDots) this.loadingDots.destroy();
+    /** @type {LoadingDots|null} Animated loading indicator shown while listing. */
     this.loadingDots = new LoadingDots();
     this.loadingDots.y -= 8;
     
@@ -30726,6 +32023,7 @@ class FileSelect {
     
     const sortedEntries = [...directories, ...files];
     
+    /** @type {CarouselMenu|null} Carousel listing the entries of the current directory. */
     this.carousel = new CarouselMenu(0, 16, game.width, game.height - 24, {
       bgcolor: '#2c3e50',
       fgcolor: '#ffffff',
@@ -32470,19 +33768,29 @@ class SongStats {
   init(song, returnState, returnParams = {}) {
     /** @type {Object} The song being inspected */
     this.song = song;
+    /** @type {string|null} Playlist key associated with the song */
     this.playlistKey = this.song.playlistKey || null;
     /** @type {string} Name of the state to return to */
     this.returnState = returnState;
+    /** @type {Array|Object} Parameters forwarded when returning to returnState */
     this.returnParams = returnParams;
     /** @type {number} Index of the currently active tab */
     this.currentTab = 0;
+    /** @type {number} Index of the currently selected difficulty */
     this.currentDifficultyIndex = 0;
+    /** @type {Phaser.Group|null} Container for the current tab's content */
     this.tabContent = null;
+    /** @type {ChartRenderer|null} Renderer used by the preview tab */
     this.chartRenderer = null;
+    /** @type {HTMLAudioElement|null} Audio element used for the preview */
     this.previewAudio = null;
+    /** @type {boolean} Whether preview playback is advancing */
     this.previewPlaying = false;
+    /** @type {number} Current beat position of the preview */
     this.previewBeat = 0;
+    /** @type {number|null} Timestamp when preview playback started */
     this.previewStartTime = 0;
+    /** @type {boolean} Whether the state has been cleaned up */
     this.isDestroyed = false;
     /** @type {string} Scroll direction used by the chart preview */
     this.scrollDirection = Account.settings.scrollDirection || 'falling';
@@ -32514,10 +33822,13 @@ class SongStats {
   create() {
     game.camera.fadeIn(0x000000);
     
+    /** @type {CanvasBackground} Canvas background showing the song's background image */
     this.background = new CanvasBackground();
     this.background.alpha = 0.3;
     
+    /** @type {BackgroundGradient} Ambient gradient overlay */
     this.backgroundGradient = new BackgroundGradient(0, 0.3);
+    /** @type {FuturisticLines} Decorative animated background lines */
     this.futuristicLines = new FuturisticLines();
     
     const chart = this.song.chart;
@@ -32531,24 +33842,30 @@ class SongStats {
       img.src = chart.backgroundUrl;
     }
     
+    /** @type {NavigationHint} On-screen hint bar for song stats navigation */
     this.navigationHint = new NavigationHint("song_stats");
     
+    /** @type {Phaser.Group} Header group holding the tab arrows and title */
     this.headerGroup = game.add.group();
+    /** @type {Text} Left tab navigation arrow */
     this.leftArrow = new Text(92, 6, "<", FONTS.default);
     this.leftArrow.anchor.set(0.5);
     this.leftArrow.tint = 0x76fcde;
     this.headerGroup.add(this.leftArrow);
     
+    /** @type {Text} Title of the currently active tab */
     this.tabTitle = new Text(120, 6, "", FONTS.default);
     this.tabTitle.anchor.set(0.5);
     this.tabTitle.tint = 0x76fcde;
     this.headerGroup.add(this.tabTitle);
     
+    /** @type {Text} Right tab navigation arrow */
     this.rightArrow = new Text(148, 6, ">", FONTS.default);
     this.rightArrow.anchor.set(0.5);
     this.rightArrow.tint = 0x76fcde;
     this.headerGroup.add(this.rightArrow);
     
+    /** @type {Text} Selected difficulty label shown in the header */
     this.diffText = new Text(120, 16, "", FONTS.tiny_default);
     this.diffText.anchor.set(0.5);
     this.diffText.tint = 0x888888;
@@ -32785,6 +34102,7 @@ class SongStats {
       
       this.tabContent.addChild(carousel);
       
+      /** @type {boolean} Whether returning via the B button is currently blocked */
       this.returnBlocked = !disableCancel;
     };
     
@@ -32859,9 +34177,11 @@ class SongStats {
     });
     diffCarousel.selectIndex(this.currentDifficultyIndex);
     
+    /** @type {Phaser.Group} Container for the difficulty stats and density chart */
     this._rightContainer = game.add.group();
     this.tabContent.addChild(this._rightContainer);
     
+    /** @type {LineChart} Note density chart for the selected difficulty */
     this._densityChart = new LineChart(84, 24, 152, 56, [0]);
     this._densityChart.config.lineColor = 0x76fcde;
     this._densityChart.config.fillUnderLine = true;
@@ -32870,6 +34190,7 @@ class SongStats {
     this._densityChart.drawChart();
     this._rightContainer.addChild(this._densityChart);
     
+    /** @type {Text} Text block listing note, hold, mine, and roll counts */
     this._statsText = new Text(84, 82, "", FONTS.default);
     this._statsText.tint = 0xffffff;
     this._rightContainer.addChild(this._statsText);
@@ -32999,6 +34320,7 @@ class SongStats {
       }
     });
     
+    /** @type {Text} Text block showing high score details for the selection */
     this._scoreDetails = new Text(104, 24, __("Select a difficulty||Selecciona una dificultad"), FONTS.default);
     this._scoreDetails.tint = 0xffffff;
     this.tabContent.addChild(this._scoreDetails);
@@ -33050,6 +34372,7 @@ class SongStats {
       const dots = new LoadingDots();
       dots.x -= 4;
       dots.y -= 8;
+      /** @type {boolean} Whether navigation is blocked while preview audio loads */
       this.navigationBlocked = true;
       this.previewAudio = document.createElement('audio');
       this.previewAudio.src = this.song.chart.audioUrl;
@@ -33239,18 +34562,31 @@ class CharacterSelect {
     this.characterDisplay = new CharacterDisplay(70, 24, this.selectedCharacter);
     this.createDetailsText();
 
+    /** @type {Object|null} Action menu for the selected character. */
     this.actionMenu = null;
+    /** @type {Object|null} Character customization menu. */
     this.customizationMenu = null;
+    /** @type {Object|null} Skill selection carousel. */
     this.skillsCarousel = null;
+    /** @type {Object|null} Character creation wizard menu. */
     this.creationMenu = null;
+    /** @type {Object|null} Carousel listing the player's characters. */
     this.characterCarousel = null;
+    /** @type {Object|null} Item list for the selected customization slot. */
     this.itemListMenu = null;
+    /** @type {Object|null} Menu for choosing a layer to recolor. */
     this.layerColorMenu = null;
+    /** @type {Object|null} Active RGB color picker UI. */
     this.colorUI = null;
+    /** @type {number|null} Customization slot currently being colored. */
     this.colorSlot = null;
+    /** @type {number} Current hexadecimal color value in the picker. */
     this.colorValue = 0xffffff;
+    /** @type {number} Step increment for the color picker channels. */
     this.colorStep = 32;
+    /** @type {Function|null} Active callback invoked when a color changes. */
     this.colorHandler = null;
+    /** @type {number} Index of the character layer currently being edited. */
     this.currentLayerIndex = 0;
 
     this.showHomeUI();
@@ -33260,12 +34596,18 @@ class CharacterSelect {
    * Creates the text elements and bars used to display character information.
    */
   createDetailsText() {
+    /** @type {Text} Display for the selected character's name. */
     this.nameText = new Text(144, 10, "", FONTS.shaded);
+    /** @type {Text} Display for the selected character's level. */
     this.levelText = new Text(175, 10, "", FONTS.default);
+    /** @type {Text} Heading for the details panel. */
     this.itemNameText = new Text(144, 34, "", FONTS.default);
+    /** @type {Text} Description body for the details panel. */
     this.itemDescriptionText = new Text(146, 42, "", FONTS.default);
 
+    /** @type {ExperienceBar} Experience progress bar for the character. */
     this.expBar = new ExperienceBar(175, 16, 36, 3);
+    /** @type {SkillBar} Skill level indicator for the character. */
     this.skillBar = new SkillBar(146, 18);
   }
 
@@ -35311,6 +36653,7 @@ class AchievementsMenu {
       this.showingUnlocked = !this.showingUnlocked;
       this.updateAchievementsList();
     }
+    /** @type {boolean} Previous Select button state used for edge detection. */
     this.lastSelect = gamepad.pressed.select;
   }
 }
@@ -35891,10 +37234,18 @@ class Play {
     });
   }
 
+  /**
+   * Checks whether gameplay audio is using the WebAudio engine.
+   * @returns {boolean} True when the selected engine is WebAudio
+   */
   isWebAudio() {
     return this.audioEngine === 'webaudio';
   }
 
+  /**
+   * Returns the shared gameplay AudioContext, creating one when none is open.
+   * @returns {AudioContext} The active playback audio context
+   */
   ensurePlayAudioContext() {
     if (window._playAudioCtx && window._playAudioCtx.state !== 'closed') {
       this.audioCtx = window._playAudioCtx;
@@ -35906,6 +37257,10 @@ class Play {
     return this.audioCtx;
   }
 
+  /**
+   * Prepares WebAudio playback by building the gain graph and decoding the song buffer.
+   * @returns {Promise<void>} Resolves once the audio buffer is ready to play
+   */
   async setupWebAudio() {
     const ctx = this.ensurePlayAudioContext();
     if (ctx.state === 'suspended') {
@@ -35938,6 +37293,10 @@ class Play {
     this.audio = null;
   }
 
+  /**
+   * Gets the current playback position from the active audio engine.
+   * @returns {number} Playback position in seconds
+   */
   getAudioPlaybackTime() {
     if (this.isWebAudio() && this.audioBuffer) {
       if (this.audioWebPlaying && this.audioCtx) {
@@ -35948,6 +37307,9 @@ class Play {
     return this.audio ? (this.audio.currentTime || 0) : 0;
   }
 
+  /**
+   * Stops and disconnects the active WebAudio source node.
+   */
   stopWebAudioSource() {
     if (this.audioSource) {
       try { this.audioSource.onended = null; this.audioSource.stop(); } catch (e) {}
@@ -35957,6 +37319,11 @@ class Play {
     this.audioWebPlaying = false;
   }
 
+  /**
+   * Starts WebAudio playback from a given offset in the decoded buffer.
+   * @param {number} [offsetSeconds=0] - Buffer position in seconds to start from
+   * @returns {boolean} True when playback started successfully
+   */
   startWebAudioPlayback(offsetSeconds = 0) {
     if (!this.isWebAudio() || !this.audioBuffer) return false;
     const ctx = this.ensurePlayAudioContext();
@@ -36174,7 +37541,8 @@ class Play {
   }
   
   /**
-   * Wires the audio temperature meter to the HUD flash effects.
+   * Returns the audio source descriptor consumed by the temperature analyzer.
+   * @returns {Object|HTMLAudioElement} WebAudio context/node adapter or the audio tag element
    */
   getAudioAnalyserSource() {
     if (this.isWebAudio()) {
@@ -36186,6 +37554,9 @@ class Play {
     return this.audio;
   }
 
+  /**
+   * Wires the audio temperature meter to the HUD flash effects when enabled.
+   */
   setupSongTemperature() {
     if (!Account.settings.enableTemperature) return;
 
@@ -36257,6 +37628,7 @@ class Play {
     this.showSongInfo();
 
     const chartOffset = this.song.chart.offset || 0;
+    /** @type {number} Wall-clock timestamp at which audio playback should begin */
     this.audioStartWall = game.time.now + DELAY;
     // Keep pre-roll and audio-based chart time on the same formula:
     // chartNow = audioPos + chartOffset - userOffset
@@ -36460,6 +37832,7 @@ class Play {
       const isVideo = this.currentBackground && this.currentBackground.type == 'video';
       backgroundAlpha = isVideo ? Account.settings.videoBackgroundOpacity : Account.settings.backgroundOpacity;
     }
+    /** @type {?Phaser.Tween} Tween animating the background fade */
     this._bgFadeTween = game.add.tween(this.backgroundSprite)
     this._bgFadeTween.to({ alpha: backgroundAlpha }, duration, Phaser.Easing.Quadratic.Out, true);
     game.add.tween(this.hudTop).to({ y: 0, alpha: 1 }, duration, Phaser.Easing.Quadratic.Out, true);
@@ -36477,6 +37850,7 @@ class Play {
       const isVideo = this.currentBackground && this.currentBackground.type == 'video';
       backgroundAlpha = isVideo ? Account.settings.videoBackgroundOpacity : Account.settings.backgroundOpacity;
     }
+    /** @type {?Phaser.Tween} Tween animating the background fade */
     this._bgFadeTween = game.add.tween(this.backgroundSprite);
     this._bgFadeTween.to({ alpha: backgroundAlpha }, duration, Phaser.Easing.Quadratic.In, true);
     game.add.tween(this.hudTop).to({ y: -40, alpha: 0 }, duration, Phaser.Easing.Quadratic.In, true);
@@ -36975,6 +38349,7 @@ class Play {
     // Cancel existing effect
     if (this._bgEffectTimer) {
       clearInterval(this._bgEffectTimer);
+      /** @type {?number} Interval id driving the active background effect */
       this._bgEffectTimer = null;
     }
     
@@ -37534,7 +38909,6 @@ class Play {
       game.tweens.removeFrom(this.hudFlashShape);
       game.tweens.removeFrom(this.hudFlashShape.scale);
     }
-
     
     if (this.audio && this.audioEndListener) {
       this.audio.removeEventListener("ended", this.audioEndListener);
@@ -38401,17 +39775,23 @@ class ResultsMulti extends Results {
    */
   displayResults() {
     // Banner
+    /** @type {HTMLImageElement} Image element used to load the song banner */
     this.bannerImg = document.createElement("img");
     
+    /** @type {HTMLCanvasElement} Offscreen canvas holding the scaled banner image */
     this.bannerCanvas = document.createElement("canvas");
+    /** @type {CanvasRenderingContext2D} 2D context of the banner canvas */
     this.bannerCtx = this.bannerCanvas.getContext("2d");
     
+    /** @type {Phaser.Sprite} Sprite displaying the song banner in the results screen */
     this.bannerSprite = game.add.sprite(240 - 10 - 64, 10);
     
     // Load and play audio
+    /** @type {HTMLAudioElement} Audio element previewing the played song */
     this.previewAudio = document.createElement("audio");
     this.previewAudio.volume = Account.settings.volume / 100;
     
+    /** @type {Function} Handler pausing or resuming preview audio on tab visibility changes */
     this.visibilityChangeListener = () => {
       if (document.hidden) {
         this.previewAudio?.pause();
@@ -38444,12 +39824,15 @@ class ResultsMulti extends Results {
     const title = this.song.chart.titleTranslit || this.song.chart.title;
     const difficulty = this.song.chart.difficulties[this.difficultyIndex];
     
+    /** @type {Text} Song title label shown at the top of the results screen */
     this.songText = new Text(8, 10, `${title}`, FONTS.default_shadow);
+    /** @type {Text} Difficulty type and rating label */
     this.diffText = new Text(10, 20, `${difficulty.type} (${difficulty.rating})`, FONTS.default);
     this.diffText.tint = window.getDifficultyColor(difficulty.rating, true);
     
     if (title.length > 25) this.songText.scrollwrite(title, 25);
     
+    /** @type {number} Match winner: 1, 2 or 0 for a draw */
     this.winner = this.getWinner();
     
     this.showPlayerResults(1);
@@ -38614,6 +39997,7 @@ class Playlists {
     
     new BackgroundGradient(0, 0.3);
     new FuturisticLines();
+    /** @type {NavigationHint} On-screen hint bar with contextual button labels. */
     this.navigationHint = new NavigationHint('general');
     
     /** @type {PlaylistManager} Shared playlist manager instance. */
@@ -38626,6 +40010,7 @@ class Playlists {
     this.detailText.tint = 0x989898;
     
     // Check if external songs are loaded
+    /** @type {boolean} Whether a pending external-song load should run on create. */
     if (this._pendingExternalLoad) {
       this._pendingExternalLoad = false;
       this.loadExternalSongsThenProceed();
@@ -38650,6 +40035,7 @@ class Playlists {
       __("This playlist contains external songs. Load them now?||Esta playlist contiene canciones externas. ¿Cargarlas ahora?"),
       () => {
         // Save the state to return here after loading
+        /** @type {boolean} Whether the state should resume playlists after loading. */
         this._pendingReturn = true;
         game.state.start("LoadExternalSongs", true, false, "Playlists", []);
       },
@@ -38739,7 +40125,9 @@ class Playlists {
       this.confirmDialog(
         __("This playlist contains external songs. Load them now?||Esta playlist contiene canciones externas. ¿Cargarlas ahora?"),
         () => {
+          /** @type {string} Playlist key waiting to be reopened after loading. */
           this._pendingPlaylistKey = key;
+          /** @type {boolean} Whether the state should resume playlists after loading. */
           this._pendingReturn = true;
           game.state.start("LoadExternalSongs", true, false, "Playlists", []);
         },
@@ -38764,6 +40152,7 @@ class Playlists {
     
     if (this.carousel) this.carousel.destroy();
     
+    /** @type {string} Key of the playlist currently being viewed. */
     this.currentPlaylistKey = key;
     this.actionText.write(playlist.name);
     this.detailText.x = this.actionText.right + 4;
@@ -38967,40 +40356,63 @@ class Jukebox {
     this.isPlaying = false;
     /** @type {boolean} Whether shuffle mode is active. */
     this.isShuffled = false;
+    /** @type {boolean} Whether the main jukebox menu is visible. */
     this.menuVisible = false;
+    /** @type {boolean} Whether the song list menu is visible. */
     this.songListMenuVisible = false;
+    /** @type {Array} Original song order used to restore after shuffling. */
     this.originalSongOrder = [...this.songs];
     /** @type {string} Active visualizer type ('bars', 'symmetrical', etc.). */
     this.visualizerMode = 'symmetrical';
+    /** @type {number} Seek step size in seconds per action. */
     this.seekSpeed = 1; // seconds per key press
+    /** @type {number} Timestamp of the last seek action. */
     this.lastSeekTime = 0;
+    /** @type {number} Minimum milliseconds between seek actions. */
     this.seekCooldown = 60; // ms between seek actions
+    /** @type {number} Maximum milliseconds between presses for a double press. */
     this.doublePressTimeout = 200; // ms between presses to be considered a double press
     
     // Background system
+    /** @type {Object|null} The currently active background descriptor. */
     this.currentBackground = null;
+    /** @type {Array} Queue of background descriptors waiting to be applied. */
     this.backgroundQueue = [];
+    /** @type {CanvasBackground|null} Canvas background renderer. */
     this.backgroundSprite = null;
+    /** @type {HTMLVideoElement|null} Video element used for video backgrounds. */
     this.videoElement = null;
     
     // Volume tunning
+    /** @type {number} Minimum milliseconds between volume changes. */
     this.volumeCooldown = 100;
+    /** @type {number} Timestamp of the last volume update. Used to calculate time before hinding the volume label. */
     this.lastVolumeUpdate = 0;
+    /** @type {number} Timestamp of the last shuffe update. Used to calculate time before hinding the shuffe label. */
+    this.lastShuffleUpdate = 0;
     
     // Visualizer
+    /** @type {FullScreenAudioVisualizer|null} Active audio visualizer instance. */
     this.visualizer = null;
     
     // LRC system
+    /** @type {Lyrics|null} Synchronized lyrics controller for the current song. */
     this.lyrics = null;
+    /** @type {boolean} Whether the current song has lyrics. */
     this.hasLyrics = false;
     
     // Fullscreen mode
+    /** @type {boolean} Whether the jukebox is in fullscreen mode. */
     this.fullscreenMode = false;
     
     // Button states and timers
+    /** @type {Object<string, number>} Timestamps until each button stays highlighted. */
     this.buttonActiveTimers = {};
+    /** @type {boolean} Whether the left seek button is held down. */
     this.mouseSeekLeftHeld = false;
+    /** @type {boolean} Whether the right seek button is held down. */
     this.mouseSeekRightHeld = false;
+    /** @type {boolean} Whether the user is dragging on the progress bar. */
     this.isMouseSeeking = false;
     
     // Remember playback position
@@ -39033,6 +40445,7 @@ class Jukebox {
     this.setupLyrics();
     
     // Add navigation hint
+    /** @type {NavigationHint} On-screen hint bar with contextual button labels. */
     this.navigationHint = new NavigationHint('jukebox');
     
     // Load first song
@@ -39042,16 +40455,24 @@ class Jukebox {
     addonManager.executeStateBehaviors(this.constructor.name, this);
   }
 
+  /**
+   * Creates the background canvas and the hidden video element for video backgrounds.
+   */
   setupBackground() {
+    /** @type {CanvasBackground} Canvas background renderer. */
     this.backgroundSprite = new CanvasBackground(0, 0);
     this.backgroundSprite.alpha = 0.4;
     
     // Create video element for background videos
+    /** @type {HTMLVideoElement} Muted looping video used for video backgrounds. */
     this.videoElement = document.createElement("video");
     this.videoElement.muted = true;
     this.videoElement.loop = true;
   }
 
+  /**
+   * Stops menu background music and creates the main audio element with its event handlers.
+   */
   setupAudioPlayer() {
     if (backgroundMusic) {
       backgroundMusic.stop();
@@ -39075,38 +40496,52 @@ class Jukebox {
     });
   }
 
+  /**
+   * Builds the jukebox HUD: window manager, banner, metadata, progress bar and labels.
+   */
   setupUI() {
     // Window manager
+    /** @type {WindowManager} Manages popup windows and their focus. */
     this.windowManager = new WindowManager();
     
-    // Background gradient for readability
+    // Background for readability
+    /** @type {Phaser.Graphics} Dark strip behind the playback controls. */
     this.uiBackground = game.add.graphics(0, 0);
     this.uiBackground.beginFill(0x000000, 0.7);
     this.uiBackground.drawRect(0, 100, game.width, 40);
     this.uiBackground.endFill();
     
     // Song banner
+    /** @type {CanvasBackground} Canvas rendering the current song banner. */
     this.bannerSprite = new CanvasBackground(4, 4);
     
     // Song metadata
+    /** @type {Text} Song title label. */
     this.songTitle = new Text(102, 4, "", FONTS.shaded);
+    /** @type {Text} Song artist label. */
     this.songArtist = new Text(104, 14, "", FONTS.default);
+    /** @type {Text} Chart author credit label. */
     this.songCredit = new Text(104, 24, "", FONTS.default);
     
     // Playback time displays
+    /** @type {Text} Elapsed playback time label. */
     this.currentTimeText = new Text(4, 104, "0:00", FONTS.default);
+    /** @type {Text} Total duration label. */
     this.durationText = new Text(240 - 4, 104, "0:00", FONTS.default);
     this.durationText.anchor.x = 1;
     
     // Progress bar
+    /** @type {Phaser.Graphics} Background track of the progress bar. */
     this.progressBarBg = game.add.graphics(24, 106);
     this.progressBarBg.lineStyle(2, 0x666666, 1);
     this.progressBarBg.moveTo(0, 0);
     this.progressBarBg.lineTo(188, 0);
     
+    /** @type {Phaser.Graphics} Filled portion of the progress bar. */
     this.progressBar = game.add.graphics(24, 106);
     
     // Mouse interactivity for progress bar
+    /** @type {Phaser.Sprite} Invisible hit area for progress bar mouse seeking. */
     this.progressBarInteractive = game.add.sprite(24, 104);
     this.progressBarInteractive.width = 188;
     this.progressBarInteractive.height = 6;
@@ -39126,20 +40561,26 @@ class Jukebox {
     this.createPlaybackControls();
     
     // Create lyrics display
+    /** @type {Text} Current lyric line display. */
     this.lyricsText = new Text(game.width / 2, 64, "", FONTS.default_stroke);
     this.lyricsText.anchor.set(0.5);
     this.lyricsText.visible = true; // Always visible
     
     // Shuffle Label
-    this.shuffleLabel = new Text(5, 90, "");
+    /** @type {Text} Temporary label showing shuffle state. */
+    this.shuffleLabel = new Text(5, 90, "", FONTS.default_bg);
     this.shuffleLabel.visible = false;
     
     // Volume Label
-    this.volumeLabel = new Text(game.width - 5, 90, "");
+    /** @type {Text} Temporary label showing volume state. */
+    this.volumeLabel = new Text(game.width - 5, 90, "", FONTS.default_bg);
     this.volumeLabel.visible = false;
     this.volumeLabel.anchor.x = 1;
   }
   
+  /**
+   * Registers mouse wheel seeking when the mouse input manager is available.
+   */
   setupWheelSeek() {
     if (mouse) {
       mouse.onWheel.add((direction) => {
@@ -39156,6 +40597,9 @@ class Jukebox {
     }
   }
 
+  /**
+   * Creates the clickable playback control sprites and wires their mouse handlers.
+   */
   createPlaybackControls() {
     const centerX = game.width / 2;
     const yPos = 90;
@@ -39183,38 +40627,45 @@ class Jukebox {
     let currentX = startX;
     
     // Visualization button (leftmost)
+    /** @type {Phaser.Sprite} Button cycling the visualizer mode. */
     this.visualizationButton = game.add.sprite(currentX + buttonWidths.visualization/2, yPos, "ui_jukebox_visualization", 0);
     this.visualizationButton.anchor.set(0.5);
     currentX += buttonWidths.visualization + buttonSpacing;
     
     // Left skip button
+    /** @type {Phaser.Sprite} Button returning to the previous song. */
     this.skipLeftButton = game.add.sprite(currentX + buttonWidths.skip/2, yPos, "ui_jukebox_skip", 0);
     this.skipLeftButton.anchor.set(0.5);
     this.skipLeftButton.scale.x = -1; // Flip horizontally for left arrow
     currentX += buttonWidths.skip + buttonSpacing;
     
     // Left seek button
+    /** @type {Phaser.Sprite} Button seeking backward through the song. */
     this.seekLeftButton = game.add.sprite(currentX + buttonWidths.seek/2, yPos, "ui_jukebox_seek", 0);
     this.seekLeftButton.anchor.set(0.5);
     this.seekLeftButton.scale.x = -1; // Flip horizontally for left arrow
     currentX += buttonWidths.seek + buttonSpacing;
     
     // Pause/Play toggle button (center) - larger button
+    /** @type {Phaser.Sprite} Button toggling playback pause state. */
     this.pauseButton = game.add.sprite(currentX + buttonWidths.pause/2, yPos, "ui_jukebox_pause_toggle", 0);
     this.pauseButton.anchor.set(0.5);
     currentX += buttonWidths.pause + buttonSpacing;
     
     // Right seek button
+    /** @type {Phaser.Sprite} Button seeking forward through the song. */
     this.seekRightButton = game.add.sprite(currentX + buttonWidths.seek/2, yPos, "ui_jukebox_seek", 0);
     this.seekRightButton.anchor.set(0.5);
     currentX += buttonWidths.seek + buttonSpacing;
     
     // Right skip button
+    /** @type {Phaser.Sprite} Button advancing to the next song. */
     this.skipRightButton = game.add.sprite(currentX + buttonWidths.skip/2, yPos, "ui_jukebox_skip", 0);
     this.skipRightButton.anchor.set(0.5);
     currentX += buttonWidths.skip + buttonSpacing;
     
     // Menu button (rightmost)
+    /** @type {Phaser.Sprite} Button opening the jukebox menu. */
     this.menuButton = game.add.sprite(currentX + buttonWidths.menu/2, yPos, "ui_jukebox_menu", 0);
     this.menuButton.anchor.set(0.5);
     
@@ -39265,7 +40716,11 @@ class Jukebox {
     });
   }
 
+  /**
+   * Creates the fullscreen audio visualizer bound to the audio element.
+   */
   setupVisualizer() {
+    /** @type {FullScreenAudioVisualizer} Fullscreen visualizer for the audio element. */
     this.visualizer = new FullScreenAudioVisualizer(this.audioElement, {
       visualizationType: this.visualizerMode,
       barColor: 0x76fcde,
@@ -39279,6 +40734,9 @@ class Jukebox {
     });
   }
 
+  /**
+   * Loads or clears the synchronized lyrics for the current song.
+   */
   setupLyrics() {
     // Check if current song has lyrics
     if (this.currentSong.lyrics) {
@@ -39308,6 +40766,11 @@ class Jukebox {
     }
   }
 
+  /**
+   * Builds a stable key identifying a song for saved playback positions.
+   * @param {Object} song - Song object to identify.
+   * @returns {string} Unique key for the song.
+   */
   getSongKey(song) {
     // Create unique key for song
     if (song.folderName) {
@@ -39324,6 +40787,9 @@ class Jukebox {
     return `unknown_${Date.now()}`;
   }
 
+  /**
+   * Clears the remembered playback position for the current song.
+   */
   resetPlaybackPosition() {
     if (this.audioElement && this.currentSong) {
       const songKey = this.getSongKey(this.currentSong);
@@ -39331,6 +40797,9 @@ class Jukebox {
     }
   }
   
+  /**
+   * Saves the current audio playback position for the current song.
+   */
   savePlaybackPosition() {
     if (this.audioElement && this.currentSong) {
       const songKey = this.getSongKey(this.currentSong);
@@ -39338,6 +40807,10 @@ class Jukebox {
     }
   }
 
+  /**
+   * Gets the remembered playback position for the current song, or zero.
+   * @returns {number} Saved time in seconds.
+   */
   loadPlaybackPosition() {
     if (this.currentSong) {
       const songKey = this.getSongKey(this.currentSong);
@@ -39389,6 +40862,9 @@ class Jukebox {
     this.play();
   }
 
+  /**
+   * Refreshes the song title, artist, credit and banner display from the current song.
+   */
   updateSongDisplay() {
     const song = this.currentSong;
     
@@ -39409,6 +40885,9 @@ class Jukebox {
     }
   }
 
+  /**
+   * Clears the background canvas and draws the current song's background media.
+   */
   updateBackground() {
     // TODO: Implement background videos correctly 
     
@@ -39433,15 +40912,22 @@ class Jukebox {
       //this.videoElement.play();
       
       // Update video frame periodically
+      /** @type {number} Timestamp of the last video frame update. */
       this.lastVideoUpdate = game.time.now;
     }
   }
 
+  /**
+   * Updates the total duration label from the audio element.
+   */
   updateDurationDisplay() {
     const duration = this.audioElement.duration;
     this.durationText.write(TimeUtils.formatTime(duration));
   }
 
+  /**
+   * Redraws the progress bar fill based on the audio element's current time.
+   */
   updateProgressBar() {
     const currentTime = this.audioElement.currentTime;
     const duration = this.audioElement.duration;
@@ -39457,11 +40943,17 @@ class Jukebox {
     this.progressBar.lineTo(barWidth, 0);
   }
 
+  /**
+   * Updates the elapsed time label from the audio element.
+   */
   updateTimeDisplay() {
     const currentTime = this.audioElement.currentTime;
     this.currentTimeText.write(TimeUtils.formatTime(currentTime));
   }
 
+  /**
+   * Shows or hides HUD elements according to the current fullscreen mode.
+   */
   updateFullscreenMode() {
     if (this.fullscreenMode) {
       // Fullscreen mode: background alpha 1, hide UI elements except lyrics
@@ -39509,11 +41001,17 @@ class Jukebox {
     this.lyricsText.visible = true;
   }
 
+  /**
+   * Toggles fullscreen mode and refreshes the HUD visibility.
+   */
   toggleFullscreen() {
     this.fullscreenMode = !this.fullscreenMode;
     this.updateFullscreenMode();
   }
 
+  /**
+   * Refreshes the playback control frames from active timers and input state.
+   */
   updateButtonStates() {
     const currentTime = game.time.now;
     
@@ -39537,14 +41035,12 @@ class Jukebox {
     // Update visualization button based on active timer
     this.visualizationButton.frame = this.buttonActiveTimers.visualization > currentTime ? 1 : 0;
   }
-  
-  updateVolumeLabel() {
-    // Hide volume label
-    if (this.volumeLabel.visible && game.time.now - this.lastVolumeUpdate >= 1000) {
-      this.volumeLabel.visible = false;
-    }
-  }
 
+  /**
+   * Marks a playback button as active for a short highlight duration.
+   * @param {string} buttonName - Key of the button timer to set.
+   * @param {number} [duration=100] - Highlight duration in milliseconds.
+   */
   setButtonActive(buttonName, duration = 100) {
     this.buttonActiveTimers[buttonName] = game.time.now + duration;
   }
@@ -39559,21 +41055,21 @@ class Jukebox {
     
     newVolume = Phaser.Math.clamp(newVolume, 0, 100);
     
+    Account.settings.volume = newVolume;
+    saveAccount();
+      
+    this.audioElement.volume = newVolume / 100;
+      
     if (newVolume !== currentVolume) {
-      Account.settings.volume = newVolume;
-      saveAccount();
-      
-      this.audioElement.volume = newVolume / 100;
-      
-      const volumeText = newVolume > 0 ? `${newVolume}%` : __("(MUTE|SILENCIADO)");
-      this.volumeLabel.write(__(`(VOLUME|VOLUMEN): ${volumeText}`));
-      
-      this.volumeLabel.visible = true;
-      this.lastVolumeUpdate = game.time.now;
+      const volumeText = newVolume > 0 ? `${newVolume}%` : __("(MUTED|SILENCIADO)");
+      this.volumeLabel.write(__(`(VOLUME|VOLUMEN):␣${volumeText}`));
     }
+    
+    this.volumeLabel.visible = true;
+    this.lastVolumeUpdate = game.time.now;
   }
 
-/**
+  /**
    * Starts playback of the audio element and flips the isPlaying flag.
    */
   play() {
@@ -39659,9 +41155,8 @@ class Jukebox {
     // Show shuffle state label
     this.shuffleLabel.visible = true;
     
-    this.shuffleLabel.write(__(`(SHUFFLE|ALEATORIO): ${this.isShuffled ? 'ON' : 'OFF'}`));
-
-    game.time.events.add(1500, () => this.shuffleLabel.visible = false);
+    this.shuffleLabel.write(__(`(SHUFFLE|ALEATORIO):␣${this.isShuffled ? 'ON' : 'OFF'}`));
+    this.lastShuffleUpdate = game.time.now;
   }
 
   /**
@@ -39682,17 +41177,20 @@ class Jukebox {
     this.audioElement.currentTime = newTime;
   }
   
+  /**
+   * Seeks the audio element to the position under the mouse pointer on the progress bar.
+   */
   seekToMousePosition() {
     if (!this.audioElement || !this.audioElement.duration || !TimeUtils.isValidTime(this.audioElement.duration)) {
       return;
     }
     
-    const pointer = mouse.pointer;
+    const pointer = game.input.activePointer;
     
     // Calculate click position relative to progress bar
     const barStartX = 24;
     const barEndX = 24 + 188;
-    const mouseX = pointer.worldX;
+    const mouseX = pointer.x;
     
     // Clamp to bar bounds
     const clampedX = Math.max(barStartX, Math.min(barEndX, mouseX));
@@ -39738,7 +41236,7 @@ class Jukebox {
     menuBg.drawRect(0, 0, game.width, game.height);
     menuBg.endFill();
     
-    const menu = this.windowManager.createWindow(3, 1, 24, 15, "1");
+    const menu = this.windowManager.createWindow(3, 1, 24, 15, "6");
     
     // Add all songs to the menu
     this.songs.forEach((song, index) => {
@@ -39747,27 +41245,23 @@ class Jukebox {
       
       menu.addItem(
         title,
-        isCurrent ? "NOW PLAYING" : "",
+        isCurrent ? "ui_jukebox_now_playing" : "",
         () => {
           if (index !== this.currentIndex) {
             this.loadSong(index);
           }
           menu.destroy();
           menuBg.destroy();
-          setTimeout(() => this.songListMenuVisible = false);
+          game.time.events.add(0, () => this.songListMenuVisible = false);
         },
-        { 
-          song: song, 
-          index: index,
-          bgcolor: isCurrent ? '#9b59b6' : 'brown'
-        }
+        false
       );
     });
     
     menu.onCancel.add(() => {
       menu.destroy();
       menuBg.destroy();
-      setTimeout(() => this.songListMenuVisible = false);
+      game.time.events.add(0, () => this.songListMenuVisible = false);
     });
     
     // Set initial selection to current song
@@ -39795,7 +41289,8 @@ class Jukebox {
       menuBg.endFill();
     }
     
-    const menu = this.windowManager.createWindow(20, 4, 9, 8, "1");
+    const menu = this.windowManager.createWindow(20.5, 6.5, 9, 6, "6");
+    menu.fontTint = 0xffffff;
     
     menu.addItem(__("Song List||Playlist"), ">", () => {
       menu.destroy();
@@ -39812,7 +41307,7 @@ class Jukebox {
       setTimeout(() => this.menuVisible = false);
     }, true);
     
-    menu.addItem(__("< Exit Jukebox||< Volver"), "", () => {
+    menu.addItem(__("Exit Jukebox||Salir al título"), "", () => {
       this.exitJukebox();
     });
     
@@ -39856,10 +41351,10 @@ class Jukebox {
       this.visualizer.update();
     }
     
+    this.updateLabelsDisplay();
     this.updateDurationDisplay();
     this.updateButtonStates();
     this.updateLyrics();
-    this.updateVolumeLabel();
     
     // Update video background if playing
     if (this.videoElement.src && this.videoElement.readyState >= 2) {
@@ -39872,6 +41367,21 @@ class Jukebox {
     }
     
     this.handleInput();
+  }
+  
+  /**
+   * Hides volume and shuffle labels when their time expire
+   */
+  updateLabelsDisplay() {
+    // Hide shuffle label
+    if (this.shuffleLabel.visible && game.time.now - this.lastShuffleUpdate > 1500) {
+      this.shuffleLabel.visible = false;
+    }
+    
+    // Hide volume label
+    if (this.volumeLabel.visible && game.time.now - this.lastVolumeUpdate >= 1000) {
+      this.volumeLabel.visible = false;
+    }
   }
 
   /**
@@ -39912,11 +41422,6 @@ class Jukebox {
     // Visualizer mode change (Select button)
     if (gamepad.pressed.select) {
       this.changeVisualizerMode();
-    }
-    
-    // Shuffle toggle (Double press Select)
-    if (gamepad.pressed.select && currentTime - this.lastSelectPress < this.doublePressTimeout) {
-      this.toggleShuffle();
     }
     
     // Menu (Start button)
@@ -39979,14 +41484,6 @@ class Jukebox {
     
     if (gamepad.pressed.right) {
       this.lastRightPress = currentTime;
-    }
-    
-    if (gamepad.pressed.select) {
-      this.lastSelectPress = currentTime;
-    }
-    
-    if (gamepad.pressed.b) {
-      this.lastBPress = currentTime;
     }
   }
 
@@ -40057,24 +41554,41 @@ class Editor {
     this.selectedNotes = [];
     /** @type {Array} Notes stored for copy and paste operations. */
     this.clipboard = [];
+    /** @type {Array} Undo snapshots of the edited song and files. */
     this.story = [];
+    /** @type {boolean} Whether a mouse area selection is in progress. */
     this.isAreaSelecting = false;
+    /** @type {Object} Anchor column and beat of the active area selection. */
     this.areaSelectStart = { beat: 0, column: 0 };
+    /** @type {number} Timestamp when the A button press started. */
     this.holdAStartTime = 0;
+    /** @type {number|null} Beat where the held B placement started. */
     this.holdBStartTime = 0;
+    /** @type {number} Timestamp of the last directional A-button hold. */
     this.holdADirectionTime = 0;
+    /** @type {number|null} Beat where the held Select stop started. */
     this.holdSelectStartTime = 0;
+    /** @type {number} Timestamp of the last cursor seek. */
     this.lastSeekTime = 0;
+    /** @type {number} Minimum milliseconds between held cursor seeks. */
     this.seekCooldown = 72;
+    /** @type {boolean} Whether chart audio playback is active. */
     this.isPlaying = false;
+    /** @type {boolean} Whether a short preview is currently playing. */
     this.isPlayingPreview = false;
+    /** @type {Function|null} Ends an active HTMLAudio preview. */
     this.previewEndHandler = null;
+    /** @type {number|null} Timeout id for ending an HTMLAudio preview. */
     this.previewEndTimeoutId = null;
+    /** @type {boolean} Whether a modal editor menu is visible. */
     this.menuVisible = false;
+    /** @type {number} Timestamp when playback started. */
     this.playStartTime = 0;
+    /** @type {number} Beat offset at the start of playback. */
     this.playOffset = 0;
-    this.menuVisible = false;
+    /** @type {Object|null} Legacy freeze preview reference. */
     this.freezePreview = null;
+    /** @type {boolean} Whether B-button input is ignored until release. */
     this.ignoreBInput = false;
     
     /** @type {Object} Loaded media files keyed by purpose (audio, background, ...). */
@@ -40088,10 +41602,13 @@ class Editor {
     
     window.e = this;
 
+    /** @type {Object} PadManiacs sidecar data containing markers and metadata. */
     this.padManiacsData = (typeof PadManiacsJSON !== "undefined") ? PadManiacsJSON.createEmpty() : { version: 1, markers: [] };
     if (!this.song.chart.markers) this.song.chart.markers = this.padManiacsData.markers; else this.padManiacsData.markers = this.song.chart.markers;
+    /** @type {boolean} Whether the marker navigation overlay is active. */
     this.markerListActive = false;
 
+    /** @type {Array<number>} Supported snap division denominators. */
     this.divisions = [1, 2, 4, 8, 12, 16, 24, 32, 48, 64, 96, 192];
 
     // File input element
@@ -40106,6 +41623,7 @@ class Editor {
   create() {
     game.camera.fadeIn(0x000000);
 
+    /** @type {BackgroundGradient} Ambient gradient shown behind the editor. */
     this.backgroundGradient = new BackgroundGradient();
     this.backgroundGradient.visible = true;
 
@@ -40115,9 +41633,13 @@ class Editor {
     this.backgroundSprite = new CanvasBackground(0, 0);
     this.backgroundSprite.alpha = 0.3;
     this.backgroundLayer.addChild(this.backgroundSprite);
+    /** @type {Object} Cache of background preview image/video elements by filename. */
     this.bgPreviewElements = {};
+    /** @type {Object|null} Current background preview descriptor. */
     this.currentBgPreview = null;
+    /** @type {string|null} Key identifying the current background preview. */
     this.currentBgPreviewKey = null;
+    /** @type {number} Timestamp of the last video background preview draw. */
     this._bgVideoLastUpdate = 0;
     
     /** @type {ChartRenderer} Renders the chart and manages note visuals. */
@@ -40143,38 +41665,53 @@ class Editor {
     if (!window._editorBpmDetector) window._editorBpmDetector = new BpmDetector();
     this.bpmDetector = window._editorBpmDetector;
         
+    /** @type {Phaser.Graphics} Dimming overlay for the home screen. */
     this.homeOverlay = game.add.graphics(0, 0);
     this.homeOverlay.beginFill(0x000000, 0.5);
     this.homeOverlay.drawRect(0, 0, game.width, game.height);
     this.homeOverlay.endFill();
     this.homeOverlay.visible = false;
 
+    /** @type {Phaser.Graphics} Dimming overlay for the chart info screen. */
     this.chartInfoOverlay = game.add.graphics(0, 0);
     this.chartInfoOverlay.beginFill(0x000000, 0.35);
     this.chartInfoOverlay.drawRect(0, 0, game.width, game.height);
     this.chartInfoOverlay.endFill();
     this.chartInfoOverlay.visible = false;
 
+    /** @type {NavigationHint} On-screen hint bar with contextual button labels. */
     this.navigationHint = new NavigationHint('general');
 
+    /** @type {Phaser.Graphics} Cursor rectangle drawn over the chart grid. */
     this.cursorSprite = game.add.graphics(0, 0);
+    /** @type {Phaser.Graphics} Rectangle showing the mouse area selection. */
     this.selectionRect = game.add.graphics(0, 0);
+    /** @type {Phaser.Graphics} Outline preview for hold placement. */
     this.freezePreviewSprite = game.add.graphics(0, 0);
+    /** @type {Phaser.Graphics} Shaded preview for stop placement. */
     this.stopPreviewSprite = game.add.graphics(0, 0);
     this.updateCursorPosition();
     
+    /** @type {Text} Lyric line overlay shown during playback. */
     this.lyricsText = new Text(game.width / 2, 106, "", FONTS.default_stroke);
     this.lyricsText.anchor.set(0.5);
     this.lyricsText.visible = false;
     
+    /** @type {CanvasBackground} Canvas displaying the song banner preview. */
     this.bannerSprite = new CanvasBackground(8, 58);
     
+    /** @type {Phaser.Sprite} Container for the media availability icons. */
     this.icons = game.add.sprite(8, 130);
     
+    /** @type {Phaser.Sprite} Audio availability icon. */
     this.audioIcon = game.add.sprite(0, 0, "ui_editor_icons", 0);
+    /** @type {Phaser.Sprite} Background availability icon. */
     this.bgIcon = game.add.sprite(9, 0, "ui_editor_icons", 1);
+    /** @type {Phaser.Sprite} Banner availability icon. */
     this.bnIcon = game.add.sprite(9 + 9, 0, "ui_editor_icons", 2);
+    /** @type {Phaser.Sprite} Lyrics availability icon. */
     this.lrcIcon = game.add.sprite(9 + 9 + 9, 0, "ui_editor_icons", 3);
+    /** @type {Phaser.Sprite} Extra background media availability icon. */
     this.extraIcon = game.add.sprite(9 + 9 + 9 + 9, 0, "ui_editor_icons", 4);
 
     this.icons.addChild(this.audioIcon);
@@ -40183,7 +41720,9 @@ class Editor {
     this.icons.addChild(this.lrcIcon);
     this.icons.addChild(this.extraIcon);
 
+    /** @type {Text} HUD text showing beat, BPM and selection information. */
     this.infoText = new Text(4, 4, "");
+    /** @type {Text} HUD text showing the active background filename. */
     this.bgInfoText = new Text(0, 112, "", null, this.infoText);
     
     this.updateInfoText();
@@ -40422,6 +41961,7 @@ class Editor {
     const leftWidth = game.width / 2;
     const rightWidth = game.width / 2;
   
+    /** @type {CarouselMenu} Main editor home menu. */
     this.mainCarousel = new CarouselMenu(0, 0, leftWidth, game.height / 2, {
       align: "left",
       bgcolor: "#9b59b6",
@@ -40439,6 +41979,7 @@ class Editor {
   
     this.mainCarousel.onCancel.add(() => this.exitEditor());
   
+    /** @type {Text} Formatted song information shown on the home screen. */
     this.songInfoText = new Text(240 - 4, 4, this.getSongInfoText());
     this.songInfoText.anchor.x = 1;
     this.songInfoText.wrap(rightWidth - 8);
@@ -40489,6 +42030,7 @@ class Editor {
     if (this.bgPreviewVideo && this.bgPreviewVideo.pause) {
       try { this.bgPreviewVideo.pause(); } catch (e) {}
     }
+    /** @type {HTMLVideoElement|null} Active background preview video element. */
     this.bgPreviewVideo = null;
     this.backgroundSprite.ctx.clearRect(0, 0, game.width, game.height);
     this.backgroundSprite.dirty();
@@ -40548,6 +42090,11 @@ class Editor {
     img.src = url;
   }
 
+  /**
+   * Loads or reuses a video element for background preview and draws it when active.
+   * @param {string} filename - Background filename key.
+   * @param {string} url - Video URL/blob/data URL.
+   */
   loadBgPreviewVideo(filename, url) {
     if (!url || filename === "undefined") {
       this.clearBackgroundPreview();
@@ -40591,6 +42138,10 @@ class Editor {
     video.src = url;
   }
 
+  /**
+   * Applies a background descriptor to the preview layer, loading its media.
+   * @param {Object} bg - Background descriptor with file, type, beat and optional url.
+   */
   applyBgPreview(bg) {
     const file = bg && bg.file;
     if (!file || file === "-nosongbg-") {
@@ -40607,6 +42158,11 @@ class Editor {
     else this.loadBgPreviewImage(file, url);
   }
 
+  /**
+   * Updates the background preview for the current time and beat.
+   * @param {number} now - Current song time in seconds.
+   * @param {number} beat - Current beat position.
+   */
   updateBgPreview(now, beat) {
     const visible = this.currentScreen === "chartEdit" || this.currentScreen === "metadata";
     this.backgroundLayer.visible = visible;
@@ -40805,15 +42361,18 @@ class Editor {
     }
     
     // Create a new loading screen
+    /** @type {Phaser.Graphics} Full-screen loading overlay. */
     this.loadingScreen = game.add.graphics(0, 0);
     this.loadingScreen.beginFill(0x000000, 1);
     this.loadingScreen.drawRect(0, 0, game.width, game.height);
     this.loadingScreen.endFill();
 
     // Create loading screen conteng
+    /** @type {LoadingDots} Animated loading dots shown over the overlay. */
     this.loadingDots = new LoadingDots();
     this.loadingScreen.addChild(this.loadingDots);
     
+    /** @type {ProgressText} Loading status label. */
     this.progressText = new ProgressText(text);
     this.loadingScreen.addChild(this.progressText);
   }
@@ -41384,9 +42943,6 @@ class Editor {
     }
   }
   
-  /**
-   * Processes gamepad input for editing: selecting, placing, and seeking.
-   */
   /**
    * Returns whether editor chart input should be ignored.
    * Blocks input while modal/editor menus are visible or MenuBar is active/hovered.
@@ -43084,6 +44640,11 @@ class Editor {
     }
   }
 
+  /**
+   * Sanitizes a file name for cross-platform export by replacing unsafe characters.
+   * @param {string} name - Raw file name
+   * @returns {string} Sanitized file name
+   */
   sanitizeExportName(name) {
     let out = String(name || "").trim();
     out = out.replace(/[\\\/:*?"<>|]/g, "_").replace(/\s+/g, " ").trim();
@@ -43091,6 +44652,10 @@ class Editor {
     return out;
   }
 
+  /**
+   * Derives a safe export base file name from the chart title or current date.
+   * @returns {string} Sanitized base name
+   */
   getExportBaseName() {
     const title = this.song && this.song.chart ? this.song.chart.title : "";
     const sanitized = this.sanitizeExportName(title);
@@ -43104,6 +44669,11 @@ class Editor {
 
   // isVideoFilename defined earlier in Editor for BG preview
 
+  /**
+   * Resolves or creates the editor output directory for exports.
+   * @param {FileSystemTools} fileSystem - Filesystem helper used for directory access.
+   * @returns {Promise<Object>} The output directory entry.
+   */
   async getEditorOutputDir(fileSystem) {
     const dirPath = EXTERNAL_DIRECTORY + EDITOR_OUTPUT_DIRECTORY;
     try {
@@ -43120,6 +44690,13 @@ class Editor {
     }
   }
 
+  /**
+   * Creates a unique subdirectory name for an export inside the output directory.
+   * @param {FileSystemTools} fileSystem - Filesystem helper used for directory access.
+   * @param {Object} outputDir - Parent output directory entry.
+   * @param {string} baseName - Desired base name for the subdirectory.
+   * @returns {Promise<Object>} The newly created subdirectory entry.
+   */
   async getUniqueExportSubdir(fileSystem, outputDir, baseName) {
     const safeBase = this.sanitizeExportName(baseName) || "Untitled";
     let candidate = safeBase;
@@ -43135,6 +44712,11 @@ class Editor {
     }
   }
 
+  /**
+   * Converts various media values into data suitable for saving.
+   * @param {*} data - Blob, File, ArrayBuffer, URL or base64 string.
+   * @returns {Promise<Blob|ArrayBuffer|string|null>} Savable representation of the data.
+   */
   async toSavableData(data) {
     if (data == null) return null;
     if (data instanceof Blob || data instanceof File) return data;
@@ -43155,6 +44737,12 @@ class Editor {
     return data;
   }
 
+  /**
+   * Saves loose export entries to the app output folder or browser downloads.
+   * @param {Array<{filename:string, data:*}>} entries - Files to write.
+   * @param {string} baseName - Base name used for the export.
+   * @returns {Promise<boolean>} True when files were written.
+   */
   async saveLooseFilesToFolder(entries, baseName) {
     if (!entries || !entries.length) {
       notifications.show(__("Nothing to export||Nada para exportar"), 2000, "error");
@@ -43183,6 +44771,9 @@ class Editor {
     return true;
   }
 
+  /**
+   * Exports only the chart .sm file without associated media.
+   */
   async exportSmOnly() {
     try {
       this.showLoadingScreen(__("Exporting...||Exportando..."));
@@ -43201,6 +44792,9 @@ class Editor {
     }
   }
 
+  /**
+   * Exports only the song audio file.
+   */
   async exportAudioOnly() {
     try {
       this.showLoadingScreen(__("Exporting...||Exportando..."));
@@ -43224,6 +44818,11 @@ class Editor {
     }
   }
 
+  /**
+   * Collects the chart's background and background-change entries for export.
+   * @param {boolean} [videosOnly=false] - When true, keep only video backgrounds
+   * @returns {Array<{filename:string, data:Object}>} Unique export entries
+   */
   getBackgroundExportEntries(videosOnly) {
     const chart = this.song && this.song.chart ? this.song.chart : {};
     const entries = [];
@@ -43255,6 +44854,9 @@ class Editor {
     return entries;
   }
 
+  /**
+   * Exports all image and video backgrounds used by the song.
+   */
   async exportBackgroundsOnly() {
     try {
       this.showLoadingScreen(__("Exporting...||Exportando..."));
@@ -43272,6 +44874,9 @@ class Editor {
     }
   }
 
+  /**
+   * Exports only the video backgrounds used by the song.
+   */
   async exportVideosOnly() {
     try {
       this.showLoadingScreen(__("Exporting...||Exportando..."));
@@ -43636,10 +45241,17 @@ class Editor {
     });
   }
   
-  // TODO: Better jsdoc for this
   /**
-   * Create numeric input method
-   * @param {object} parameters - Paramerers for the numeric input
+   * Opens the numeric input and on-screen numeric keyboard.
+   * @param {Object} [parameters={}] - Numeric input options
+   * @param {number} [parameters.value=0] - Initial value
+   * @param {number} [parameters.min=0] - Minimum allowed value
+   * @param {number} [parameters.max=1000] - Maximum allowed value
+   * @param {number} [parameters.decimals=0] - Number of decimal places
+   * @param {number} [parameters.x=80] - Input x position
+   * @param {number} [parameters.y=54] - Input y position
+   * @param {Function} [parameters.onConfirm] - Called with the confirmed numeric value
+   * @param {Function} [parameters.onCancel] - Called when input is cancelled
    */
   numberInput({
     value = 0,
@@ -43895,6 +45507,10 @@ class Editor {
   }
 
 
+  /**
+   * Ensures the sidecar data and chart share an initialized marker array.
+   * @returns {Array} The editable marker array.
+   */
   ensureMarkers() {
     if (!this.padManiacsData) this.padManiacsData = (typeof PadManiacsJSON !== "undefined") ? PadManiacsJSON.createEmpty() : { version: 1, markers: [] };
     if (!this.song.chart.markers) this.song.chart.markers = this.padManiacsData.markers;
@@ -43902,11 +45518,18 @@ class Editor {
     return this.song.chart.markers;
   }
 
+  /**
+   * Returns the marker at the current cursor beat, if any.
+   * @returns {Object|undefined} The matching marker entry.
+   */
   getMarker() {
     const markers = (this.song && this.song.chart && this.song.chart.markers) || [];
     return markers.find(m => Math.abs(m.beat - this.cursorBeat) < 0.001);
   }
 
+  /**
+   * Adds a marker at the current cursor beat and persists sidecar data.
+   */
   addMarker() {
     const markers = this.ensureMarkers();
     if (!this.getMarker()) {
@@ -43917,6 +45540,9 @@ class Editor {
     }
   }
 
+  /**
+   * Removes the marker at the current cursor beat and persists sidecar data.
+   */
   removeMarker() {
     const markers = this.ensureMarkers();
     const idx = markers.findIndex(m => Math.abs(m.beat - this.cursorBeat) < 0.001);
@@ -43927,6 +45553,9 @@ class Editor {
     }
   }
 
+  /**
+   * Loads PadManiacs sidecar data from the song folder or file map.
+   */
   async loadPadManiacsData() {
     const chart = this.song && (this.song.chart || this.song);
     let data = (typeof PadManiacsJSON !== "undefined") ? PadManiacsJSON.createEmpty() : { version: 1, markers: [] };
@@ -43948,6 +45577,9 @@ class Editor {
     }
   }
 
+  /**
+   * Persists PadManiacs sidecar data to the song's external folder when supported.
+   */
   async savePadManiacsData() {
     if (!this.padManiacsData) return;
     if (CURRENT_ENVIRONMENT !== ENVIRONMENT.CORDOVA && CURRENT_ENVIRONMENT !== ENVIRONMENT.NWJS && CURRENT_ENVIRONMENT !== ENVIRONMENT.PYWEBVIEW && CURRENT_ENVIRONMENT !== ENVIRONMENT.NODE_FIREFOX) return;
@@ -43962,6 +45594,11 @@ class Editor {
     } catch (e) {}
   }
 
+  /**
+   * Formats a duration in seconds as MM:SS for the marker list.
+   * @param {number} seconds - Time in seconds.
+   * @returns {string} Formatted time label.
+   */
   formatMarkerTime(seconds) {
     const t = Math.max(0, seconds || 0);
     const m = Math.floor(t / 60);
@@ -43969,6 +45606,9 @@ class Editor {
     return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
   }
 
+  /**
+   * Opens the modal overlay listing all chart markers for navigation.
+   */
   openMarkerList() {
     const markers = this.ensureMarkers();
     if (!markers.length) {
@@ -44025,7 +45665,9 @@ class Editor {
       if (item && item.data) this.previewMarker(item.data.beat);
     });
 
+    /** @type {Phaser.Group|null} Container holding the marker list overlay. */
     this.markerListUI = overlay;
+    /** @type {CarouselMenu|null} Carousel used to navigate markers. */
     this.markerCarousel = menu;
     if (game.world) game.world.bringToTop(overlay);
 
@@ -44033,6 +45675,10 @@ class Editor {
     if (sel && sel.data) this.previewMarker(sel.data.beat);
   }
 
+  /**
+   * Moves the cursor and chart view to preview a marker beat.
+   * @param {number} beat - Marker beat to preview.
+   */
   previewMarker(beat) {
     this.cursorBeat = beat;
     if (this.chartRenderer && this.chartRenderer.seek) this.chartRenderer.seek(beat, { smooth: true, ease: 'Bounce', duration: 90 });
@@ -44040,6 +45686,10 @@ class Editor {
     this.updateInfoText();
   }
 
+  /**
+   * Closes the marker list overlay and optionally keeps the previewed beat.
+   * @param {boolean} confirm - True to keep the selected marker position.
+   */
   closeMarkerList(confirm) {
     if (!this.markerListActive) return;
     if (!confirm) {
@@ -44057,6 +45707,9 @@ class Editor {
     this.menuVisible = false;
   }
 
+  /**
+   * Handles gamepad navigation while the marker list overlay is open.
+   */
   handleMarkerListInput() {
     const menu = this.markerCarousel;
     if (!menu) { this.closeMarkerList(false); return; }
@@ -44314,8 +45967,11 @@ class Editor {
     });
 
     wm.focus(w);
+    /** @type {Phaser.Graphics|null} Dimming background for the step generator window. */
     this.stepGenBg = bg;
+    /** @type {WindowManager|null} Window manager for the step generator dialog. */
     this.stepGenWM = wm;
+    /** @type {Window|null} Active step generator settings window. */
     this.stepGenWindow = w;
   }
 
@@ -44586,12 +46242,6 @@ class Editor {
     
     const { now, beat } = this.getCurrentTime();
     
-    this.chartRenderer.render(now, beat);
-    this.updateBgPreview(now, beat);
-    
-    if (this.stepGenWM) {
-      this.stepGenWM.update();
-    }
     if (notifications.notificationWindow) notifications.notificationWindow.bringToTop();
 
     if (this.currentScreen === "metadata") {
@@ -44606,6 +46256,13 @@ class Editor {
       updateIconTint(this.lrcIcon, this.files.lyrics && this.files.lyrics.length);
       updateIconTint(this.extraIcon, this.files.extra && Object.entries(this.files.extra).length);
     } else if (this.currentScreen === "chartEdit") {
+      this.chartRenderer.render(now, beat);
+      this.updateBgPreview(now, beat);
+      
+      if (this.stepGenWM) {
+        this.stepGenWM.update();
+      }
+      
       this.handleChartEditInput();
       this.icons.visible = false;
       this.lyricsText.visible = this.isPlaying;
@@ -44871,6 +46528,9 @@ class Credits {
     }
   }
 
+  /**
+   * Collects all unique background and banner URLs from local and external songs.
+   */
   collectBackgrounds() {
     this.availableBackgrounds = [];
     
@@ -44901,6 +46561,9 @@ class Credits {
     console.log(`Found ${this.availableBackgrounds.length} backgrounds for slideshow`);
   }
 
+  /**
+   * Draws a random background image to a canvas and applies it to the background sprite.
+   */
   showNextBackground() {
     if (this.availableBackgrounds.length === 0) return;
     
@@ -44997,6 +46660,10 @@ class Credits {
     return songCredits;
   }
   
+  /**
+   * Returns the current credits time and beat relative to playback start.
+   * @returns {Object} Object with now (seconds) and beat fields.
+   */
   getSongTime() {
     const elapsed = game.time.now - this.startTime;
     return {
@@ -45005,14 +46672,29 @@ class Credits {
     };
   }
   
+  /**
+   * Finds the BPM change active at the given beat.
+   * @param {number} beat - Beat position to query.
+   * @returns {Object} BPM change entry with at least a bpm field.
+   */
   getLastBpm(beat) {
     return this.bpmChanges.length ? this.bpmChanges.find((e, i, a) => i + 1 == a.length || a[i + 1].beat >= beat) : { bpm: 120 };
   }
   
+  /**
+   * Finds the BPM change active at the given time in seconds.
+   * @param {number} sec - Time in seconds to query.
+   * @returns {Object} BPM change entry with at least a bpm field.
+   */
   getLastBpmAtSec(sec) {
     return this.bpmChanges.length ? this.bpmChanges.find((e, i, a) => i + 1 == a.length || a[i + 1].sec >= sec) : { bpm: 120 };
   }
   
+  /**
+   * Finds the stop event active at the given beat.
+   * @param {number} beat - Beat position to query.
+   * @returns {Object|null} Stop entry, or null when no stop matches.
+   */
   getLastStop(beat) {
     return this.stops.length ? this.stops.find((e, i, a) => i + 1 == a.length || a[i + 1].beat >= beat) : null;
   }
@@ -45499,6 +47181,10 @@ class ChartRenderer {
     }
   }
 
+  /**
+   * Computes the left X coordinate of the four-column playfield.
+   * @returns {number} Left offset in pixels
+   */
   calculateLeftOffset() {
     const totalWidth = 4 * this.COLUMN_SIZE + 3 * this.COLUMN_SEPARATION;
     if (this.displayPosition == "left") {
@@ -45510,14 +47196,27 @@ class ChartRenderer {
     }
   }
   
+  /**
+   * Computes the total width of the four-column playfield.
+   * @returns {number} Playfield width in pixels
+   */
   calculateFullWidth() {
     return this.COLUMN_SIZE * 4 + this.COLUMN_SEPARATION * 3;
   }
   
+  /**
+   * Computes the horizontal center of the playfield.
+   * @returns {number} Center X coordinate in pixels
+   */
   calculateCenter() {
     return this.calculateLeftOffset() + this.calculateFullWidth() / 2;
   }
 
+  /**
+   * Resolves the note color frame for the note's beat division.
+   * @param {Object} note - Note whose beat determines the color division
+   * @returns {number} Spritesheet frame index for the note color
+   */
   getNoteFrame(note) {
     const beat = note.beat;
     const colorMapping = this.colorMappings[this.noteColorOption];
@@ -45536,6 +47235,12 @@ class ChartRenderer {
     return colorMapping.default;
   }
 
+  /**
+   * Checks whether a beat position falls on a given division boundary.
+   * @param {number} beat - Beat position to test
+   * @param {number} division - Division count to test against
+   * @returns {boolean} True when the beat is on the division boundary
+   */
   isBeatDivision(beat, division) {
     const epsilon = 0.0001;
     const remainder = (beat * division) % 4;
@@ -45595,6 +47300,12 @@ class ChartRenderer {
     return currentBPM;
   }
 
+  /**
+   * Finds the last BPM change marker at or before the given time or beat.
+   * @param {number} time - Beat or second position to search
+   * @param {string} valueType - Marker field to compare ("beat" or "sec")
+   * @returns {Object|undefined} Matching BPM change marker
+   */
   getLastBpm(time, valueType) {
     return this.bpmChanges.find((e, i, a) => i + 1 == a.length || a[i + 1][valueType] >= time);
   }
@@ -45657,6 +47368,11 @@ class ChartRenderer {
     this.cleanupTags();
   }
 
+  /**
+   * Returns the current display beat, applying smooth scroll interpolation.
+   * @param {number} beat - Target beat position
+   * @returns {number} Beat to use for rendering
+   */
   getRenderBeat(beat) {
     if (!this.smoothScroll || !this.smoothScroll.active) return beat;
     const s = this.smoothScroll;
@@ -45668,6 +47384,12 @@ class ChartRenderer {
     return value;
   }
 
+  /**
+   * Resolves and evaluates a scroll easing function.
+   * @param {number} t - Normalized progress from 0 to 1
+   * @param {string|Function} ease - Easing name or custom function
+   * @returns {number} Eased progress value
+   */
   _applyScrollEasing(t, ease) {
     const Easing = (typeof Phaser !== 'undefined' && Phaser.Easing) ? Phaser.Easing : null;
     if (typeof ease === 'function') return ease(t);
@@ -45683,6 +47405,15 @@ class ChartRenderer {
     return Easing && Easing.Bounce ? Easing.Bounce.Out(t) : t;
   }
 
+  /**
+   * Moves the renderer to a beat, optionally with smooth scroll animation.
+   * @param {number} beat - Target beat position
+   * @param {Object} [options] - Scroll options
+   * @param {boolean} [options.smooth=false] - Animate the transition
+   * @param {string|Function} [options.ease="Bounce"] - Easing name or function
+   * @param {number} [options.duration=90] - Animation duration in milliseconds
+   * @returns {number} Target beat position
+   */
   seek(beat, options = {}) {
     const opts = options || {};
     const smooth = !!opts.smooth;
@@ -46129,6 +47860,11 @@ class ChartRenderer {
     });
   }
   
+  /**
+   * Draws chart marker indicators beside the playfield.
+   * @param {number} now - Current time in seconds
+   * @param {number} beat - Current beat position
+   */
   renderMarkers(now, beat) {
     if (!this.markerGraphics) return;
     this.markerGraphics.clear();
@@ -46153,6 +47889,13 @@ class ChartRenderer {
     });
   }
   
+  /**
+   * Creates and registers a pooled text tag for a chart event.
+   * @param {number} beat - Beat associated with the tag
+   * @param {string} type - Tag type ("bpm", "stop", or "bg")
+   * @param {number} x - Tag X position
+   * @param {number} y - Tag Y position
+   */
   createTag(beat, type, x, y) {
     const existingChild = this.tagsGroup.getFirstDead();
 
@@ -46163,6 +47906,11 @@ class ChartRenderer {
     this.tags[`${type}_${beat}`] = { beat, text: '', type, color: 0xFFFFFF, x, y, tagText };
   }
   
+  /**
+   * Removes and pools a chart event tag.
+   * @param {number} beat - Beat associated with the tag
+   * @param {string} type - Tag type
+   */
   removeTag(beat, type) {
     const tag = this.tags[`${type}_${beat}`];
     
@@ -46173,6 +47921,15 @@ class ChartRenderer {
     }
   }
   
+  /**
+   * Creates or updates the visible text and color for a chart event tag.
+   * @param {number} beat - Beat associated with the tag
+   * @param {string} type - Tag type
+   * @param {string} text - Display text
+   * @param {number} x - Tag X position
+   * @param {number} y - Tag Y position
+   * @param {number} color - Tint color
+   */
   drawTag(beat, type, text, x, y, color) {
     const existingTag = this.tags[`${type}_${beat}`];
     
@@ -46192,6 +47949,11 @@ class ChartRenderer {
     }
   }
 
+  /**
+   * Kills or destroys a note's pooled sprites and clears its sprite references.
+   * @param {Object} note - Note whose visuals should be released
+   * @param {boolean} [forever=false] - Destroy instead of kill when true
+   */
   killNote(note, forever) {
     if (note.sprite) {
       if (forever) {
@@ -46214,6 +47976,9 @@ class ChartRenderer {
     }
   }
   
+  /**
+   * Removes tags whose backing BPM change, stop, or background no longer exists.
+   */
   cleanupTags() {
     // Cleanup tags that lost their purpose
     Object.entries(this.tags).forEach(tag => {
@@ -46247,10 +48012,22 @@ class ChartRenderer {
     });
   }
   
+  /**
+   * Computes the left X coordinate of a note's column.
+   * @param {Object} note - Note whose column determines the position
+   * @returns {number} Column X coordinate in pixels
+   */
   getXPos(note) {
     return this.calculateLeftOffset() + note.column * (this.COLUMN_SIZE + this.COLUMN_SEPARATION);
   }
   
+  /**
+   * Computes the screen Y position for a target beat at the current time.
+   * @param {number} now - Current time in seconds
+   * @param {number} beat - Current beat position
+   * @param {number} targetBeat - Beat whose Y position is requested
+   * @returns {number} Y coordinate in pixels
+   */
   getYPos(now, beat, targetBeat) {
     let yPos;
     
@@ -46268,6 +48045,14 @@ class ChartRenderer {
     return yPos;
   }
 
+  /**
+   * Updates or creates a timeline sprite for a target beat when visible.
+   * @param {number} targetBeat - Beat represented by the line
+   * @param {number} alpha - Line opacity
+   * @param {number} now - Current time in seconds
+   * @param {number} beat - Current beat position
+   * @returns {Phaser.Sprite|null} The visible line, or null when off-screen
+   */
   updateTimeLine(targetBeat, alpha, now, beat) {
     let yPos = this.getYPos(now, beat, targetBeat);
 
@@ -46295,6 +48080,11 @@ class ChartRenderer {
     return null;
   }
 
+  /**
+   * Finds an active timeline sprite associated with a target beat.
+   * @param {number} targetBeat - Beat to search for
+   * @returns {Phaser.Sprite|null} Matching line, or null when absent
+   */
   findLineForBeat(targetBeat) {
     const aliveLines = this.linesGroup.getAll("alive", true);
 
@@ -46353,6 +48143,9 @@ class ChartRenderer {
     }
   }
 
+  /**
+   * Kills every active timeline line.
+   */
   cleanupAllLines() {
     const aliveLines = this.linesGroup.getAll("alive", true);
 
@@ -46362,6 +48155,10 @@ class ChartRenderer {
     }
   }
 
+  /**
+   * Kills timeline lines that are outside the visible screen bounds.
+   * @param {Set<number>} currentVisibleBeats - Visible beat set from the current frame
+   */
   cleanupInvisibleLines(currentVisibleBeats) {
     const aliveLines = this.linesGroup.getAll("alive", true);
 
@@ -46376,6 +48173,9 @@ class ChartRenderer {
     }
   }
   
+  /**
+   * Kills timeline lines that have not been updated recently.
+   */
   cleanupStuckLines() {
     const aliveLines = this.linesGroup.getAll("alive", true);
 
@@ -46387,6 +48187,12 @@ class ChartRenderer {
     }
   }
 
+  /**
+   * Creates or revives a pooled timeline line sprite.
+   * @param {number} y - Initial Y position
+   * @param {number} alpha - Line opacity
+   * @returns {Phaser.Sprite} The timeline sprite
+   */
   createLine(y, alpha) {
     const existingChild = this.linesGroup.getFirstDead();
 
@@ -46824,6 +48630,9 @@ class AudioTemperatureMeter {
     }
   }
   
+  /**
+   * Creates the debug label shown when debug mode is enabled.
+   */
   createDebugText() {
     /** @type {?Text} Debug label showing live meter readings */
     this.debugText = new Text(4, 50, "", FONTS.default);
@@ -46831,6 +48640,10 @@ class AudioTemperatureMeter {
     game.add.existing(this.debugText);
   }
   
+  /**
+   * Refreshes the debug label with the current temperature, timing, and audio readings.
+   * @param {number} nowSec - Current playback time in seconds
+   */
   updateDebugText(nowSec) {
     if (!this.debugText) return;
     
@@ -47134,6 +48947,10 @@ class Player {
     });
   }
   
+  /**
+   * Calculates the horizontal offset that centers the four note columns in the play area.
+   * @returns {number} Left offset in pixels
+   */
   calculateLeftOffset() {
     const totalWidth = 4 * this.COLUMN_SIZE + 3 * this.COLUMN_SEPARATION;
     return (192 - totalWidth) / 2;
@@ -47174,6 +48991,15 @@ class Player {
     });
   }
   
+  /**
+   * Legacy beat-based implementation of findClosestNote.
+   * @deprecated Use findClosestNote instead
+   * @param {number} column - Column index (0-3)
+   * @param {number} beat - Current beat position
+   * @param {Array<string>} noteTypes - Note types to search for
+   * @param {number} [searchRangeSeconds=0.5] - Search window in seconds
+   * @returns {Object|null} Closest matching note or null
+   */
   findClosestNoteOld(column, beat, noteTypes, searchRangeSeconds = 0.5) {
     // Convert search range from seconds to beats for initial filtering
     const currentTime = this.scene.getCurrentTime().now;
@@ -47533,14 +49359,28 @@ class Player {
     }
   }
   
+  /**
+   * Spawns a hit explosion at the note's position through the renderer.
+   * @param {Object} note - The note that was hit
+   * @param {string} [type="normal"] - Explosion type
+   */
   createExplosion(note, type = "normal") {
     this.renderer.createExplosion(note, type);
   }
 
+  /**
+   * Shows or hides the hold explosion at a column's judgement line.
+   * @param {number} column - Column index
+   * @param {boolean} visible - Whether the hold explosion should be visible
+   */
   toggleHoldExplosion(column, visible) {
     this.renderer.toggleHoldExplosion(column, visible);
   }
   
+  /**
+   * Triggers gamepad haptic feedback when enabled in settings.
+   * @param {number} [duration=25] - Vibration duration in milliseconds
+   */
   vibrate(duration = 25) {
     Account.settings.hapticFeedback && this.this.gamepad.vibrate(duration);
   }
@@ -47865,11 +49705,19 @@ class Player {
     }
   }
 
+  /**
+   * Briefly pulses a text display's scale for combo feedback.
+   * @param {Object} text - Text display to pulse
+   */
   pulseText(text) {
     text.scale.set(1);
     game.add.tween(text.scale).to({ x: 1.3, y: 1.3 }, 100, "Linear", true).yoyo(true);
   }
 
+  /**
+   * Briefly pulses a sprite's scale on judgement.
+   * @param {Object} sprite - Sprite to pulse
+   */
   pulseSprite(sprite) {
     sprite.scale.set(1);
     game.add.tween(sprite.scale).to({ x: 1.2, y: 1.2 }, 50, "Linear", true).yoyo(true);
@@ -47906,18 +49754,39 @@ class Player {
     this.comboShieldActive = true;
   }
   
+  /**
+   * Returns the BPM active at the given beat from the renderer.
+   * @param {number} [beat=0] - Beat position
+   * @returns {number} Active BPM value
+   */
   getCurrentBPM(beat = 0) {
     return this.renderer.getCurrentBPM(beat);
   }
   
+  /**
+   * Returns the last BPM value for the given time from the renderer.
+   * @param {number} time - Time value
+   * @param {string} valueType - Requested value type
+   * @returns {number} BPM value
+   */
   getLastBpm(time, valueType) {
     return this.renderer.getLastBpm(time, valueType);
   }
   
+  /**
+   * Converts a beat position to seconds using the renderer timing map.
+   * @param {number} beat - Beat position
+   * @returns {number} Time in seconds
+   */
   beatToSec(beat) {
     return this.renderer.beatToSec(beat);
   }
   
+  /**
+   * Converts a time in seconds to a beat position using the renderer timing map.
+   * @param {number} sec - Time in seconds
+   * @returns {number} Beat position
+   */
   secToBeat(sec) {
     return this.renderer.secToBeat(sec);
   }
