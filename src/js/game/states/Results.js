@@ -285,6 +285,7 @@ class Results {
     const y = this.gameData.character ? 53 : 40;
     
     const menu = new CarouselMenu(160 - 4, y, 80, height, {
+      id: 'results',
       bgcolor: 'brown',
       fgcolor: '#ffffff'
     });

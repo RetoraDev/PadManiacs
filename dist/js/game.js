@@ -5,7 +5,7 @@
  * 
  * Source: https://github.com/RetoraDev/PadManiacs
  * Version: v1.3.0
- * Build: 12/30/2026, 12:48:49 AM
+ * Build: 12/30/2026, 9:47:56 AM
  * Platform: Web
  * Debug: false
  * Minified: false
@@ -872,6 +872,9 @@ const VIDEO_EXTENSIONS =  ["mp4", "avi", "av1", "mkv", "3gp", "mov", "webm", "mp
 
 /** @type {array} Supported chart types */
 const SUPPORTED_GAME_MODES = ["dance-single"];
+
+/** @type {array} Supported chart file extensions in default priority order */
+window.SUPPORTED_CHART_EXTENSIONS = ["sm", "ssc", "dwi"];
 
 // Environment detection constants
 /** @type {Object} Environment type definitions (UNKNOWN, NWJS, CORDOVA, PYWEBVIEW, NODE_FIREFOX, WEB) */
@@ -3403,6 +3406,7 @@ const DEFAULT_ACCOUNT = {
     videoBackgroundOpacity: 0.9,
     videoFps: 2, // 30 FPS
     enableSongInfo: true,
+    chartFormatPriority: window.SUPPORTED_CHART_EXTENSIONS.slice(),
     enableTemperature: false,
     touch: {
       controlsScalePortrait: 1.0,
@@ -9061,8 +9065,9 @@ class Window extends Phaser.Sprite {
     // Ensure we don't show more items than we have
     this.visibleItems = Math.min(this.visibleItems, this.items.length);
     
-    // Ensure scroll offset is within bounds
-    this.scrollOffset = Math.max(0, Math.min(this.scrollOffset, this.items.length - this.visibleItems));
+    // Ensure scroll offset is within bounds and keeps the selection visible
+    this.scrollOffset = Math.max(0, Math.min(this.scrollOffset, Math.max(0, this.items.length - this.visibleItems)));
+    this.adjustScroll();
 
     // Calculate vertical centering
     const totalContentHeight = this.visibleItems * 8; // Total height of all visible items
@@ -9210,12 +9215,31 @@ class Window extends Phaser.Sprite {
    * Adjusts scroll offset so the selected item remains within the visible range.
    */
   adjustScroll() {
+    if (this.items.length === 0 || this.visibleItems <= 0) {
+      this.scrollOffset = 0;
+      return;
+    }
+
     // Adjust scroll offset to ensure selected item is visible
     if (this.selectedIndex < this.scrollOffset) {
       this.scrollOffset = this.selectedIndex;
     } else if (this.selectedIndex >= this.scrollOffset + this.visibleItems) {
       this.scrollOffset = this.selectedIndex - this.visibleItems + 1;
     }
+
+    this.scrollOffset = Phaser.Math.clamp(
+      this.scrollOffset,
+      0,
+      Math.max(0, this.items.length - this.visibleItems)
+    );
+  }
+
+  /**
+   * Returns whether the window contains any setting or range items.
+   * @returns {boolean} True when left/right input should adjust item values
+   */
+  hasAdjustableItems() {
+    return this.items.some(item => item.type === 'setting' || item.type === 'range');
   }
 
   /**
@@ -9235,10 +9259,20 @@ class Window extends Phaser.Sprite {
         newIndex = Math.min(this.items.length - 1, this.selectedIndex + 1);
         break;
       case 'left':
-        this.handleLeft();
-        return;
+        if (this.hasAdjustableItems()) {
+          this.handleLeft();
+          return;
+        }
+        newIndex = Math.max(0, this.selectedIndex - Math.max(1, this.visibleItems));
+        break;
       case 'right':
-        this.handleRight();
+        if (this.hasAdjustableItems()) {
+          this.handleRight();
+          return;
+        }
+        newIndex = Math.min(this.items.length - 1, this.selectedIndex + Math.max(1, this.visibleItems));
+        break;
+      default:
         return;
     }
 
@@ -9299,7 +9333,7 @@ class Window extends Phaser.Sprite {
    */
   selectIndex(index) {
     this.selectedIndex = index;
-    this.adjustScroll();
+    this.update();
     this.updateScrollBar();
   }
 
@@ -10461,6 +10495,8 @@ class CarouselMenu extends Phaser.Sprite {
       gradient: true,
       itemHeight: 8,
       itemSpacing: 1,
+      id: null,
+      remember: true,
       menuName: null,
       dispatchMenuIn: true,
       dispatchMenuOut: true,
@@ -10478,6 +10514,16 @@ class CarouselMenu extends Phaser.Sprite {
     this.items = [];
     /** @type {number} Index of the currently selected item */
     this.selectedIndex = 0;
+    /** @type {?number} Remembered index waiting for its item to be added */
+    this.pendingRememberedIndex = null;
+
+    if (this.config.id && this.config.remember) {
+      const remembered = CarouselMenu.rememberedSelections[this.config.id];
+      if (Number.isInteger(remembered) && remembered > 0) {
+        this.selectedIndex = remembered;
+        this.pendingRememberedIndex = remembered;
+      }
+    }
     /** @type {number} Index of the mouse-hovered item */
     this.hoveredIndex = 0;
     /** @type {number} Index of the first visible item */
@@ -10576,6 +10622,10 @@ class CarouselMenu extends Phaser.Sprite {
     };
     
     this.items.push(item);
+
+    if (this.pendingRememberedIndex === index) {
+      this.pendingRememberedIndex = null;
+    }
     
     this.updateSelection();
     
@@ -10697,6 +10747,12 @@ class CarouselMenu extends Phaser.Sprite {
    * Runs the per-frame input and animation update.
    */
   update() {
+    if (this.pendingRememberedIndex !== null && this.items.length > 0 && this.pendingRememberedIndex >= this.items.length) {
+      this.pendingRememberedIndex = null;
+      this.selectedIndex = 0;
+      this.updateSelection();
+    }
+
     if (!this.inputEnabled || game.time.now == this.lastUpdate) return;
     
     this.lastUpdate = game.time.now;
@@ -10862,6 +10918,18 @@ class CarouselMenu extends Phaser.Sprite {
     if (!this.config.disableScrollBar) {
       this.updateScrollBar();
     }
+
+    if (this.pendingRememberedIndex === null) {
+      this.saveRememberedSelection();
+    }
+  }
+
+  /**
+   * Stores the current selection for this menu's configured id, when remembering is enabled.
+   */
+  saveRememberedSelection() {
+    if (!this.config.id || !this.config.remember) return;
+    CarouselMenu.rememberedSelections[this.config.id] = this.selectedIndex;
   }
   
 /**
@@ -11310,6 +11378,7 @@ class CarouselMenu extends Phaser.Sprite {
     });
     this.items = [];
     this.selectedIndex = 0;
+    this.pendingRememberedIndex = null;
     this.scrollOffset = 0;
     
     // Clean up scroll bar tween
@@ -11346,6 +11415,12 @@ class CarouselMenu extends Phaser.Sprite {
     super.destroy();
   }
 }
+
+/**
+ * In-memory selected index storage keyed by CarouselMenu config id.
+ * @type {Object<string, number>}
+ */
+CarouselMenu.rememberedSelections = {};
 
 /**
  * @class Background
@@ -18975,7 +19050,7 @@ const __updateRhythmPadSize = () => {
   document.body.style.setProperty("--rhythm-pad-btn-height", `${buttonHeight}px`);
   
   if (isLandscape) {
-    document.body.style.setProperty("--rhythm-pad-visibility-landscape", Account.settings.showRhythmPadInLandscape ? "visible" : "hidden");
+    document.body.style.setProperty("--rhythm-pad-visibility-landscape", Account.settings.touch.showRhythmPadInLandscape ? "visible" : "hidden");
   }
 };
               
@@ -24780,43 +24855,287 @@ class FullScreenAudioVisualizer {
  */
 class SMFile {
   /**
-   * Parses raw .SM file content into the internal song data structure.
-   * @param {string} smContent - Raw .SM file text
+   * Parses raw StepMania chart content into the internal song data structure.
+   * @param {string} smContent - Raw chart file text
    * @param {Object} [source={}] - Source adapter
    * @param {string} [source.baseUrl=''] - Base URL/path for local file resolution
    * @param {Object} [source.files=null] - Map of lowercase filename to File/object for external resolution
    * @param {Function} [source.resolveFile] - Optional custom resolver (filename, source) -> {url, file}
+   * @param {string} [format=''] - Explicit chart format or extension
    * @returns {Promise<Object>} Parsed song data object
    */
-  static async parse(smContent, source = {}) {
-    /**
-     * Original implentation by @SArpnt
-     * GitHub: https://github.com/SArpnt/stepmania-js
-     */
-     
+  static async parse(smContent, source = {}, format = '') {
     const src = {
       baseUrl: source.baseUrl || '',
       files: source.files || null,
-      resolveFile: source.resolveFile || null
+      resolveFile: source.resolveFile || null,
+      chartFileName: source.chartFileName || '',
+      skipMediaFallback: !!source.skipMediaFallback,
+      loadText: source.loadText || null,
+      fileNames: source.fileNames || null
     };
     const isExternal = !!src.files;
     try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(smContent, { type: isExternal ? 'parser_external' : 'parser_local', baseUrl: src.baseUrl }); } catch (e) {}
-
-    let sm = String(smContent || '')
-      .replace(/\/\/.*/g, '')
-      .replace(/\r?\n|\r/g, '')
-      .split(';');
-
-    for (let i = sm.length - 1; i >= 0; i -= 1) {
-      if (sm[i]) {
-        sm[i] = sm[i].split(/:/g);
-        for (let p in sm[i]) sm[i][p] = sm[i][p].trim();
-      } else sm.splice(i, 1);
+    const resolvedFormat = SMFile.detectChartFormat(smContent, format);
+    const entries = SMFile.parseMSD(smContent, resolvedFormat !== 'dwi');
+    if (resolvedFormat === 'dwi') {
+      const out = await SMFile.parseDWIEntries(entries, source, src);
+      if (!src.skipMediaFallback) await SMFile.applyDWICompanionMedia(out, source, src);
+      return out;
     }
+    return SMFile.parseSMOrSSCEntries(entries, source, src, resolvedFormat);
+  }
 
+  static normalizeChartExtension(value) {
+    return String(value || '').trim().replace(/^\./, '').toLowerCase();
+  }
+
+  static getSupportedChartExtensions() {
+    const configured = (typeof window !== 'undefined' && Array.isArray(window.SUPPORTED_CHART_EXTENSIONS))
+      ? window.SUPPORTED_CHART_EXTENSIONS
+      : ['sm', 'ssc', 'dwi'];
+    const result = [];
+    for (const value of configured) {
+      const extension = SMFile.normalizeChartExtension(value);
+      if (extension && !result.includes(extension)) result.push(extension);
+    }
+    return result;
+  }
+
+  static sanitizeChartFormatPriority(priority) {
+    const supported = SMFile.getSupportedChartExtensions();
+    const result = [];
+    if (Array.isArray(priority)) {
+      for (const value of priority) {
+        const extension = SMFile.normalizeChartExtension(value);
+        if (supported.includes(extension) && !result.includes(extension)) result.push(extension);
+      }
+    }
+    for (const extension of supported) {
+      if (!result.includes(extension)) result.push(extension);
+    }
+    return result;
+  }
+
+  static getChartFormatPriority() {
+    let configured = null;
+    if (typeof Account !== 'undefined' && Account && Account.settings) {
+      configured = Account.settings.chartFormatPriority;
+    }
+    return SMFile.sanitizeChartFormatPriority(configured);
+  }
+
+  static getChartFileExtension(fileName) {
+    const match = /\.([^./\\]+)$/.exec(String(fileName || ''));
+    return match ? SMFile.normalizeChartExtension(match[1]) : '';
+  }
+
+  static isChartFile(fileName) {
+    return SMFile.getSupportedChartExtensions().includes(SMFile.getChartFileExtension(fileName));
+  }
+
+  static sortChartFileNames(fileNames) {
+    const priority = SMFile.getChartFormatPriority();
+    return Array.from(fileNames || [])
+      .map((name, index) => ({
+        name,
+        index,
+        priority: priority.indexOf(SMFile.getChartFileExtension(name))
+      }))
+      .filter(entry => entry.priority !== -1)
+      .sort((a, b) => a.priority - b.priority || a.index - b.index)
+      .map(entry => entry.name);
+  }
+
+  static pickChartFileName(fileNames) {
+    const sorted = SMFile.sortChartFileNames(fileNames);
+    return sorted.length ? sorted[0] : null;
+  }
+
+  static detectChartFormat(content, format = '') {
+    const explicit = SMFile.normalizeChartExtension(format);
+    if (['sm', 'ssc', 'dwi'].includes(explicit)) return explicit;
+    const text = String(content || '');
+    if (/#NOTEDATA\s*:/i.test(text) || /#VERSION\s*:/i.test(text)) return 'ssc';
+    if (/#(SINGLE|DOUBLE|COUPLE|SOLO)\s*:/i.test(text)) return 'dwi';
+    return 'sm';
+  }
+
+  static isSupportedGameMode(mode) {
+    const normalized = String(mode || '').trim().toLowerCase();
+    return typeof SUPPORTED_GAME_MODES !== 'undefined' && SUPPORTED_GAME_MODES.includes(normalized);
+  }
+
+  static normalizeDifficultyName(value) {
+    const name = String(value || '').trim();
+    const aliases = {
+      beginner: 'Beginner',
+      easy: 'Easy',
+      basic: 'Easy',
+      light: 'Easy',
+      medium: 'Medium',
+      another: 'Medium',
+      trick: 'Medium',
+      standard: 'Medium',
+      difficult: 'Medium',
+      hard: 'Hard',
+      ssr: 'Hard',
+      maniac: 'Hard',
+      heavy: 'Hard',
+      challenge: 'Challenge',
+      smaniac: 'Challenge',
+      expert: 'Challenge',
+      oni: 'Challenge',
+      edit: 'Edit'
+    };
+    return aliases[name.toLowerCase()] || name || 'Edit';
+  }
+
+  static parseMSD(content, unescape = true) {
+    const text = String(content || '');
+    const values = [];
+    let params = null;
+    let current = '';
+    let reading = false;
+    let i = 0;
+    while (i < text.length) {
+      if (text[i] === '/' && text[i + 1] === '/') {
+        while (i < text.length && text[i] !== '\n' && text[i] !== '\r') i++;
+        continue;
+      }
+      const char = text[i];
+      if (reading && char === '#') {
+        let j = i - 1;
+        let firstOnLine = true;
+        while (j >= 0 && text[j] !== '\n' && text[j] !== '\r') {
+          if (text[j] !== ' ' && text[j] !== '\t') {
+            firstOnLine = false;
+            break;
+          }
+          j--;
+        }
+        if (firstOnLine) {
+          params.push(current);
+          values.push(params);
+          params = null;
+          current = '';
+          reading = false;
+        } else {
+          current += char;
+          i++;
+          continue;
+        }
+      }
+      if (!reading) {
+        if (char === '#') {
+          reading = true;
+          params = [];
+          current = '';
+          i++;
+          continue;
+        }
+        if (char === '\\' && i + 1 < text.length) i += 2;
+        else i++;
+        continue;
+      }
+      if (char === ':') {
+        params.push(current);
+        current = '';
+        i++;
+        continue;
+      }
+      if (char === ';') {
+        params.push(current);
+        values.push(params);
+        params = null;
+        current = '';
+        reading = false;
+        i++;
+        continue;
+      }
+      if (char === '\\') {
+        if (unescape) {
+          if (i + 1 < text.length) {
+            current += text[i + 1];
+            i += 2;
+          } else i++;
+        } else {
+          current += char;
+          i++;
+          if (i < text.length) {
+            current += text[i];
+            i++;
+          }
+        }
+        continue;
+      }
+      current += char;
+      i++;
+    }
+    if (reading) {
+      params.push(current);
+      values.push(params);
+    }
+    return values.map(entry => entry.map(param => String(param).trim()));
+  }
+
+  static parseTimeValue(value) {
+    const text = String(value || '').trim();
+    if (!text) return 0;
+    if (text.includes(':')) {
+      let seconds = 0;
+      text.split(':').forEach(part => {
+        const number = Number(part);
+        if (Number.isFinite(number)) seconds = seconds * 60 + number;
+      });
+      return seconds;
+    }
+    const number = Number(text);
+    return Number.isFinite(number) ? number : 0;
+  }
+
+  static parseDWITimestamp(value) {
+    const text = String(value || '').trim();
+    if (!text) return 0;
+    if (text.includes(':')) return SMFile.parseTimeValue(text);
+    const number = Number(text);
+    if (!Number.isFinite(number)) return 0;
+    return text.includes('.') ? number : number / 1000;
+  }
+
+  static parseBpmList(value) {
+    const result = [];
+    String(value || '').split(',').forEach(token => {
+      const entry = token.trim();
+      if (!entry) return;
+      const parts = entry.split('=');
+      if (parts.length < 2) return;
+      const beat = Number(parts[0].trim());
+      const bpm = Number(parts[1].trim());
+      if (Number.isFinite(beat) && Number.isFinite(bpm) && beat >= 0 && bpm !== 0) result.push({ beat, bpm });
+    });
+    return result;
+  }
+
+  static parseStopList(value) {
+    const result = [];
+    String(value || '').split(',').forEach(token => {
+      const entry = token.trim();
+      if (!entry) return;
+      const parts = entry.split('=');
+      if (parts.length < 2) return;
+      const beat = Number(parts[0].trim());
+      const len = Number(parts[1].trim());
+      if (Number.isFinite(beat) && Number.isFinite(len) && beat >= 0) result.push({ beat, len });
+    });
+    return result;
+  }
+
+  static createSongData(source, src) {
     const out = {
       bpmChanges: [],
       stops: [],
+      offset: 0,
       notes: {},
       backgrounds: [],
       banner: '',
@@ -24833,191 +25152,571 @@ class SMFile {
       sampleStart: 0,
       sampleLength: 10
     };
-    if (isExternal) out.files = src.files;
-    const hasBaseUrl = source.baseUrl != null;
-    if (hasBaseUrl) {
+    if (src.files) out.files = src.files;
+    if (source.baseUrl != null) {
       out.baseUrl = src.baseUrl ? (src.baseUrl.endsWith('/') ? src.baseUrl : src.baseUrl + '/') : '';
       out.fileUrls = {};
     }
+    return out;
+  }
 
-    const steps = {};
-    for (let i in sm) {
-      const p = sm[i];
-      switch (p[0]) {
-        case '#TITLE': out.title = p[1]; break;
-        case '#SUBTITLE': out.subtitle = p[1]; break;
-        case '#ARTIST': out.artist = p[1]; break;
-        case '#TITLETRANSLIT': out.titleTranslit = p[1]; break;
-        case '#SUBTITLETRANSLIT': out.subtitleTranslit = p[1]; break;
-        case '#ARTISTTRANSLIT': out.artistTranslit = p[1]; break;
-        case '#GENRE': out.genre = p[1]; break;
-        case '#CREDIT': out.credit = p[1]; break;
-        case '#SAMPLESTART': if (p[1]) out.sampleStart = parseFloat(p[1]); break;
-        case '#SAMPLELENGTH': if (p[1]) out.sampleLength = parseFloat(p[1]); break;
-        case '#OFFSET': out.offset = Number(p[1]); break;
-        case '#BANNER': {
-          if (p[1]) {
-            out.banner = p[1];
-            const resolved = SMFile.resolveMedia(p[1], src, out);
-            if (resolved) out.bannerUrl = resolved.url;
-          }
-          break;
+  static async applySongTag(out, tag, params, src) {
+    const value = params[1] !== undefined ? params[1] : '';
+    switch (String(tag || '').toUpperCase()) {
+      case 'TITLE': out.title = value; break;
+      case 'SUBTITLE': out.subtitle = value; break;
+      case 'ARTIST': out.artist = value; break;
+      case 'TITLETRANSLIT': out.titleTranslit = value; break;
+      case 'SUBTITLETRANSLIT': out.subtitleTranslit = value; break;
+      case 'ARTISTTRANSLIT': out.artistTranslit = value; break;
+      case 'GENRE': out.genre = value; break;
+      case 'CREDIT': out.credit = value; break;
+      case 'SAMPLESTART': if (value !== '') out.sampleStart = SMFile.parseTimeValue(value); break;
+      case 'SAMPLELENGTH': if (value !== '') out.sampleLength = SMFile.parseTimeValue(value); break;
+      case 'OFFSET': {
+        if (value !== '') {
+          const offset = Number(value);
+          if (Number.isFinite(offset)) out.offset = offset;
         }
-        case '#BACKGROUND': {
-          if (p[1]) {
-            out.background = p[1];
-            const resolved = SMFile.resolveMedia(p[1], src, out);
-            if (resolved) out.backgroundUrl = resolved.url;
-          }
-          break;
+        break;
+      }
+      case 'BANNER': {
+        if (value) {
+          out.banner = value;
+          const resolved = SMFile.resolveMedia(value, src, out);
+          if (resolved) out.bannerUrl = resolved.url;
         }
-        case '#CDTITLE': {
-          if (p[1]) {
-            out.cdtitle = p[1];
-            const resolved = SMFile.resolveMedia(p[1], src, out);
-            if (resolved) out.cdtitleUrl = resolved.url;
-          }
-          break;
+        break;
+      }
+      case 'BACKGROUND': {
+        if (value) {
+          out.background = value;
+          const resolved = SMFile.resolveMedia(value, src, out);
+          if (resolved) out.backgroundUrl = resolved.url;
         }
-        case '#MUSIC': {
-          if (p[1]) {
-            out.audio = p[1];
-            const resolved = SMFile.resolveMedia(p[1], src, out);
-            if (resolved) out.audioUrl = resolved.url;
-          }
-          break;
+        break;
+      }
+      case 'CDTITLE': {
+        if (value) {
+          out.cdtitle = value;
+          const resolved = SMFile.resolveMedia(value, src, out);
+          if (resolved) out.cdtitleUrl = resolved.url;
         }
-        case '#LYRICSPATH': {
-          if (p[1]) {
-            out.lyrics = p[1];
-            const resolved = SMFile.resolveMedia(p[1], src, out, { forLyrics: true });
-            if (resolved) {
-              out.lyricsContent = resolved.file ? await SMFile.readFileContent(resolved.file) : await SMFile.loadTextFile(resolved.url);
-              if (out.fileUrls && resolved.url) out.fileUrls[out.lyrics.toLowerCase()] = resolved.url;
+        break;
+      }
+      case 'MUSIC':
+      case 'FILE': {
+        if (value) {
+          out.audio = value;
+          const resolved = SMFile.resolveMedia(value, src, out);
+          if (resolved) out.audioUrl = resolved.url;
+        }
+        break;
+      }
+      case 'LYRICSPATH': {
+        if (value) {
+          out.lyrics = value;
+          const resolved = SMFile.resolveMedia(value, src, out, { forLyrics: true });
+          if (resolved) {
+            out.lyricsContent = resolved.file ? await SMFile.readFileContent(resolved.file) : await SMFile.loadTextFile(resolved.url);
+            if (out.fileUrls && resolved.url) out.fileUrls[out.lyrics.toLowerCase()] = resolved.url;
+          }
+        }
+        break;
+      }
+      case 'BGCHANGES': {
+        if (value) {
+          value.split(',').forEach(entry => {
+            entry = entry.trim();
+            if (!entry) return;
+            const parts = entry.split('=').filter(x => x !== '');
+            if (parts.length < 6) return;
+            const bgEntry = {
+              beat: parseFloat(parts[0]),
+              file: parts[1],
+              opacity: parseFloat(parts[2]),
+              fadeIn: parseInt(parts[3]) || 0,
+              fadeOut: parseInt(parts[4]) || 0,
+              effect: parseInt(parts[5]) || 0,
+              type: 'image',
+              startTime: 0,
+              duration: 0
+            };
+            if (bgEntry.file) {
+              const ext = bgEntry.file.split('.').pop().toLowerCase();
+              bgEntry.type = VIDEO_EXTENSIONS.includes(ext) ? 'video' : 'image';
+              const resolved = SMFile.resolveMedia(bgEntry.file, src, out);
+              if (resolved) bgEntry.url = resolved.url;
             }
+            if (parts.length > 6) {
+              bgEntry.duration = parseFloat(parts[6]) || 0;
+              bgEntry.startTime = parseFloat(parts[7]) || 0;
+            }
+            out.backgrounds.push(bgEntry);
+          });
+        }
+        break;
+      }
+      case 'BPMS': out.bpmChanges = SMFile.parseBpmList(value); break;
+      case 'STOPS': out.stops = SMFile.parseStopList(value); break;
+    }
+  }
+
+  static finalizeTiming(out) {
+    const bpmChanges = [];
+    out.bpmChanges
+      .slice()
+      .sort((a, b) => a.beat - b.beat)
+      .forEach(entry => {
+        if (bpmChanges.length && bpmChanges[bpmChanges.length - 1].beat === entry.beat) {
+          bpmChanges[bpmChanges.length - 1] = entry;
+        } else {
+          bpmChanges.push(entry);
+        }
+      });
+    const stops = [];
+    out.stops
+      .slice()
+      .sort((a, b) => a.beat - b.beat)
+      .forEach(entry => {
+        if (stops.length && stops[stops.length - 1].beat === entry.beat) {
+          stops[stops.length - 1] = entry;
+        } else {
+          stops.push(entry);
+        }
+      });
+    out.bpmChanges = bpmChanges;
+    out.stops = stops;
+    if (out.bpmChanges.length === 0 || out.bpmChanges[0].beat !== 0) throw 'No starting bpm';
+    out.bpmChanges[0].sec = 0;
+    for (let i = 1; i < out.bpmChanges.length; i++) {
+      out.bpmChanges[i].sec = SMFile.beatToSec(out.bpmChanges, out.stops, out.bpmChanges[i].beat);
+    }
+    for (let i = 0; i < out.stops.length; i++) {
+      out.stops[i].sec = SMFile.beatToSec(out.bpmChanges, out.stops, out.stops[i].beat);
+    }
+  }
+
+  static parseSMNotes(noteData, bpmChanges, stops) {
+    const measures = String(noteData || '').split(',');
+    const notes = [];
+    const holds = [null, null, null, null];
+    measures.forEach((measure, measureIndex) => {
+      const rows = measure.replace(/\s+/g, '');
+      if (!rows.length) return;
+      if (rows.length % 4) throw `Invalid length on measure ${measureIndex}, length is ${rows.length}`;
+      const rowCount = rows.length / 4;
+      for (let rowIndex = 0; rowIndex < rowCount; rowIndex++) {
+        const row = rows.slice(rowIndex * 4, rowIndex * 4 + 4);
+        const beat = measureIndex * 4 + (rowIndex / rowCount) * 4;
+        for (let column = 0; column < 4; column++) {
+          const type = row[column];
+          if (type === '0') continue;
+          if (type === '3') {
+            const head = holds[column];
+            if (!head) {
+              console.warn('hold end without any hold before');
+              continue;
+            }
+            head.beatEnd = beat;
+            head.beatLength = beat - head.beat;
+            head.secEnd = SMFile.beatToSec(bpmChanges, stops, beat);
+            head.secLength = head.secEnd - head.sec;
+            holds[column] = null;
+            continue;
           }
+          if (type === '1' || type === '2' || type === '4' || type === 'M') {
+            if ((type === '2' || type === '4') && holds[column]) {
+              console.warn('new hold started before last ended');
+            }
+            const note = {
+              type,
+              beat,
+              sec: SMFile.beatToSec(bpmChanges, stops, beat),
+              column
+            };
+            notes.push(note);
+            if (type === '2' || type === '4') holds[column] = note;
+            continue;
+          }
+          console.warn(`invalid note type ${type}, ignored`);
+        }
+      }
+    });
+    return notes;
+  }
+
+  static parseDWINotes(stepData, bpmChanges, stops) {
+    const data = String(stepData || '').replace(/\s+/g, '');
+    const noteColumns = {
+      '0': [],
+      '1': [0, 1],
+      '2': [1],
+      '3': [1, 3],
+      '4': [0],
+      '5': [],
+      '6': [3],
+      '7': [2, 0],
+      '8': [2],
+      '9': [2, 3],
+      'A': [2, 1],
+      'B': [0, 3],
+      'C': [],
+      'D': [],
+      'E': [0],
+      'F': [1],
+      'G': [2],
+      'H': [3],
+      'I': [0],
+      'J': [1],
+      'K': [2],
+      'L': [3],
+      'M': []
+    };
+    const rows = new Map();
+    let beat = 0;
+    let increment = 0.5;
+    let i = 0;
+    const addCharacter = (character, row) => {
+      const columns = noteColumns[character];
+      if (!columns || !columns.length) return;
+      if (!rows.has(row)) rows.set(row, new Map());
+      const rowMap = rows.get(row);
+      columns.forEach(column => rowMap.set(column, '1'));
+    };
+    const addHold = (character, row) => {
+      const columns = noteColumns[character];
+      if (!columns || !columns.length) return;
+      if (!rows.has(row)) rows.set(row, new Map());
+      const rowMap = rows.get(row);
+      columns.forEach(column => rowMap.set(column, '2'));
+    };
+    const addCharacterWithHold = (character, row) => {
+      addCharacter(character, row);
+      if (data[i] === '!') {
+        i++;
+        const holdCharacter = data[i++];
+        addHold(holdCharacter, row);
+      }
+    };
+    while (i < data.length) {
+      const character = data[i++];
+      if (character === '(') { increment = 0.25; continue; }
+      if (character === '[') { increment = 1 / 6; continue; }
+      if (character === '{') { increment = 1 / 16; continue; }
+      if (character === '`') { increment = 1 / 48; continue; }
+      if (character === ')' || character === ']' || character === '}' || character === '\'' || character === '>') {
+        increment = 0.5;
+        continue;
+      }
+      if (character === '!') continue;
+      if (character === '<') {
+        let k = i;
+        let is192 = false;
+        while (k < data.length) {
+          if (data[k] === '>') break;
+          if (data[k] === '0') {
+            is192 = true;
+            break;
+          }
+          k++;
+        }
+        if (is192) {
+          increment = 1 / 48;
+          continue;
+        }
+        const row = Math.round(beat * 48);
+        while (i < data.length) {
+          const jumpCharacter = data[i++];
+          if (jumpCharacter === '>') break;
+          addCharacterWithHold(jumpCharacter, row);
+        }
+        beat += increment;
+        continue;
+      }
+      addCharacterWithHold(character, Math.round(beat * 48));
+      beat += increment;
+    }
+    const sortedRows = Array.from(rows.keys()).sort((a, b) => a - b);
+    const holdEnds = new Map();
+    for (let rowIndex = 0; rowIndex < sortedRows.length; rowIndex++) {
+      const row = sortedRows[rowIndex];
+      const rowMap = rows.get(row);
+      if (!rowMap) continue;
+      for (const column of Array.from(rowMap.keys()).sort((a, b) => a - b)) {
+        if (rowMap.get(column) !== '2') continue;
+        let tailRow = null;
+        for (let nextIndex = rowIndex + 1; nextIndex < sortedRows.length; nextIndex++) {
+          const candidateRow = sortedRows[nextIndex];
+          const candidateMap = rows.get(candidateRow);
+          if (candidateMap && candidateMap.has(column)) {
+            tailRow = candidateRow;
+            break;
+          }
+        }
+        if (tailRow === null) {
+          rowMap.delete(column);
+        } else {
+          rows.get(tailRow).delete(column);
+          holdEnds.set(`${row}:${column}`, tailRow);
+        }
+      }
+    }
+    const notes = [];
+    sortedRows.forEach(row => {
+      const rowMap = rows.get(row);
+      if (!rowMap || !rowMap.size) return;
+      const noteBeat = row / 48;
+      Array.from(rowMap.keys()).sort((a, b) => a - b).forEach(column => {
+        const type = rowMap.get(column);
+        if (type !== '1' && type !== '2') return;
+        const note = {
+          type,
+          beat: noteBeat,
+          sec: SMFile.beatToSec(bpmChanges, stops, noteBeat),
+          column
+        };
+        if (type === '2') {
+          const endRow = holdEnds.get(`${row}:${column}`);
+          if (endRow === undefined) return;
+          note.beatEnd = endRow / 48;
+          note.beatLength = note.beatEnd - note.beat;
+          note.secEnd = SMFile.beatToSec(bpmChanges, stops, note.beatEnd);
+          note.secLength = note.secEnd - note.sec;
+        }
+        notes.push(note);
+      });
+    });
+    return notes;
+  }
+
+  static async parseSMOrSSCEntries(entries, source, src, format) {
+    const out = SMFile.createSongData(source, src);
+    const charts = [];
+    const addChart = (type, rating, author, noteData) => {
+      const normalizedRating = String(rating == null ? '' : rating).trim() || '1';
+      charts.push({
+        type: SMFile.normalizeDifficultyName(type),
+        rating: normalizedRating,
+        author: author || '',
+        noteData: noteData || ''
+      });
+    };
+    const addLegacyChart = params => {
+      const mode = String(params[1] || '').trim().toLowerCase();
+      if (!SMFile.isSupportedGameMode(mode)) return;
+      addChart(params[3], params[4], params[2], params[6]);
+    };
+    if (format === 'ssc') {
+      let chart = null;
+      for (const params of entries) {
+        const tag = String(params[0] || '').toUpperCase();
+        if (tag === 'NOTEDATA') {
+          chart = { type: '', difficulty: '', rating: '', description: '', chartName: '', credit: '' };
+          continue;
+        }
+        if (chart) {
+          switch (tag) {
+            case 'STEPSTYPE': chart.type = String(params[1] || '').trim().toLowerCase(); break;
+            case 'DIFFICULTY': chart.difficulty = params[1]; break;
+            case 'METER': chart.rating = params[1]; break;
+            case 'DESCRIPTION': chart.description = params[1] || ''; break;
+            case 'CHARTNAME': chart.chartName = params[1] || ''; break;
+            case 'CREDIT': chart.credit = params[1] || ''; break;
+            case 'NOTES':
+            case 'NOTES2':
+              if (SMFile.isSupportedGameMode(chart.type)) {
+                addChart(chart.difficulty, chart.rating, chart.description || chart.chartName || chart.credit, params[1]);
+              }
+              chart = null;
+              break;
+          }
+          continue;
+        }
+        if ((tag === 'NOTES' || tag === 'NOTES2') && params.length >= 7) {
+          addLegacyChart(params);
+          continue;
+        }
+        await SMFile.applySongTag(out, tag, params, src);
+      }
+    } else {
+      for (const params of entries) {
+        const tag = String(params[0] || '').toUpperCase();
+        if ((tag === 'NOTES' || tag === 'NOTES2') && params.length >= 7) {
+          addLegacyChart(params);
+          continue;
+        }
+        await SMFile.applySongTag(out, tag, params, src);
+      }
+    }
+    SMFile.finalizeTiming(out);
+    for (const chart of charts) {
+      const key = chart.type + chart.rating;
+      out.notes[key] = SMFile.parseSMNotes(chart.noteData, out.bpmChanges, out.stops);
+      out.difficulties.push({ author: chart.author, type: chart.type, rating: chart.rating });
+    }
+    return out;
+  }
+
+  static async parseDWIEntries(entries, source, src) {
+    const out = SMFile.createSongData(source, src);
+    const charts = [];
+    const setBpm = (beat, bpm) => {
+      const existing = out.bpmChanges.findIndex(entry => Math.abs(entry.beat - beat) < 1e-9);
+      if (existing !== -1) out.bpmChanges[existing] = { beat, bpm };
+      else out.bpmChanges.push({ beat, bpm });
+    };
+    for (const params of entries) {
+      const tag = String(params[0] || '').toUpperCase();
+      const value = params[1] !== undefined ? params[1] : '';
+      switch (tag) {
+        case 'GAP': {
+          const gap = Number(value);
+          if (Number.isFinite(gap)) out.offset = -gap / 1000;
           break;
         }
-        case '#BGCHANGES': {
-          if (p[1]) {
-            p[1].split(',').forEach(entry => {
-              entry = entry.trim();
-              if (!entry) return;
-              const parts = entry.split('=').filter(x => x !== '');
-              if (parts.length < 6) return;
-              const bgEntry = {
-                beat: parseFloat(parts[0]),
-                file: parts[1],
-                opacity: parseFloat(parts[2]),
-                fadeIn: parseInt(parts[3]) || 0,
-                fadeOut: parseInt(parts[4]) || 0,
-                effect: parseInt(parts[5]) || 0,
-                type: 'image',
-                startTime: 0,
-                duration: 0
-              };
-              if (bgEntry.file) {
-                const ext = bgEntry.file.split('.').pop().toLowerCase();
-                bgEntry.type = VIDEO_EXTENSIONS.includes(ext) ? 'video' : 'image';
-                const resolved = SMFile.resolveMedia(bgEntry.file, src, out);
-                if (resolved) bgEntry.url = resolved.url;
-              }
-              if (parts.length > 6) {
-                bgEntry.duration = parseFloat(parts[6]) || 0;
-                bgEntry.startTime = parseFloat(parts[7]) || 0;
-              }
-              out.backgrounds.push(bgEntry);
+        case 'BPM': {
+          const bpm = Number(value);
+          if (Number.isFinite(bpm) && bpm !== 0) setBpm(0, bpm);
+          break;
+        }
+        case 'CHANGEBPM':
+        case 'BPMCHANGE': {
+          String(value).split(',').forEach(entry => {
+            const parts = entry.trim().split('=');
+            if (parts.length < 2) return;
+            const beat = Number(parts[0].trim()) / 4;
+            const bpm = Number(parts[1].trim());
+            if (Number.isFinite(beat) && Number.isFinite(bpm) && beat >= 0 && bpm !== 0) setBpm(beat, bpm);
+          });
+          break;
+        }
+        case 'FREEZE': {
+          String(value).split(',').forEach(entry => {
+            const parts = entry.trim().split('=');
+            if (parts.length < 2) return;
+            const beat = Number(parts[0].trim()) / 4;
+            const len = Number(parts[1].trim()) / 1000;
+            if (Number.isFinite(beat) && Number.isFinite(len) && beat >= 0 && len > 0) out.stops.push({ beat, len });
+          });
+          break;
+        }
+        case 'SAMPLESTART': out.sampleStart = SMFile.parseDWITimestamp(value); break;
+        case 'SAMPLELENGTH': {
+          let len = SMFile.parseDWITimestamp(value);
+          if (len > 0 && len < 1) len *= 1000;
+          out.sampleLength = len;
+          break;
+        }
+        case 'SINGLE': {
+          if (SMFile.isSupportedGameMode('dance-single')) {
+            charts.push({
+              difficulty: SMFile.normalizeDifficultyName(value),
+              rating: String(params[2] == null ? '' : params[2]).trim() || '1',
+              noteData: params[3] || ''
             });
           }
           break;
         }
-        case '#BPMS': {
-          let bx = p[1].split(',');
-          bx = bx.filter(i => /=/.exec(i));
-          for (let j in bx) {
-            const v = bx[j].split('=');
-            bx[j] = { beat: Number(v[0]), bpm: Number(v[1]) };
-          }
-          out.bpmChanges = out.bpmChanges.concat(bx);
+        case 'DOUBLE':
+        case 'COUPLE':
+        case 'SOLO':
           break;
-        }
-        case '#STOPS': {
-          let bx = p[1].split(',');
-          bx = bx.filter(i => i.includes('='));
-          for (let j in bx) {
-            const v = bx[j].split('=');
-            bx[j] = { beat: Number(v[0]), len: Number(v[1]) };
-          }
-          out.stops = out.stops.concat(bx);
-          break;
-        }
-        case '#NOTES':
-          if (SUPPORTED_GAME_MODES.includes(String(p[1]).toLowerCase())) {
-            steps[p[3] + p[4]] = p[6].split(',');
-            out.difficulties.push({ author: p[2], type: p[3], rating: p[4] });
-          }
-          break;
+        default:
+          await SMFile.applySongTag(out, tag === 'FILE' ? 'MUSIC' : tag, params, src);
       }
     }
-
-    out.bpmChanges.sort((a, b) => a.beat - b.beat);
-    if (out.bpmChanges.length === 0 || out.bpmChanges[0].beat !== 0) throw 'No starting bpm';
-    out.bpmChanges[0].sec = 0;
-    for (let i = 1; i < out.bpmChanges.length; i++) out.bpmChanges[i].sec = SMFile.beatToSec(out.bpmChanges, out.stops, out.bpmChanges[i].beat);
-    for (let i = 0; i < out.stops.length; i++) out.stops[i].sec = SMFile.beatToSec(out.bpmChanges, out.stops, out.stops[i].beat);
-
-    for (let key in steps) {
-      const unfinHolds = [null, null, null, null];
-      out.notes[key] = [];
-      for (let m in steps[key]) {
-        steps[key][m] = steps[key][m].trim();
-        if (steps[key][m].length % 4) throw `Invalid length on measure ${m}, length is ${steps[key][m].length}`;
-        steps[key][m] = steps[key][m].match(/(.{4})/g);
-        const t = steps[key][m].length;
-        for (let l in steps[key][m]) {
-          const nt = steps[key][m][l];
-          const note = [{}, {}, {}, {}];
-          const b = m * 4 + (l / t) * 4;
-          for (let c = 0; c < note.length; c++) {
-            switch (nt[c]) {
-              case '3':
-                if (unfinHolds[c] == null) {
-                  console.warn('hold end without any hold before');
-                } else {
-                  const idx = out.notes[key][unfinHolds[c]];
-                  idx.beatEnd = b;
-                  idx.beatLength = b - idx.beat;
-                  idx.secEnd = SMFile.beatToSec(out.bpmChanges, out.stops, b);
-                  idx.secLength = SMFile.beatToSec(out.bpmChanges, out.stops, b) - SMFile.beatToSec(out.bpmChanges, out.stops, idx.beat);
-                }
-                unfinHolds[c] = null;
-              case '0':
-                note[c] = null;
-                continue;
-              case '4':
-              case '2':
-                if (unfinHolds[c]) console.warn('new hold started before last ended');
-                unfinHolds[c] = out.notes[key].length + c;
-              case '1':
-              case 'M':
-                note[c].type = nt[c];
-                break;
-              default:
-                console.warn(`invalid note type ${nt[c]}, ignored`);
-                note[c] = null;
-                continue;
-            }
-            note[c].beat = b;
-            note[c].sec = SMFile.beatToSec(out.bpmChanges, out.stops, b);
-            note[c].column = c;
-          }
-          out.notes[key] = out.notes[key].concat(note);
-        }
-      }
-      out.notes[key] = out.notes[key].filter(i => i !== null);
+    SMFile.finalizeTiming(out);
+    for (const chart of charts) {
+      const key = chart.difficulty + chart.rating;
+      out.notes[key] = SMFile.parseDWINotes(chart.noteData, out.bpmChanges, out.stops);
+      out.difficulties.push({ author: '', type: chart.difficulty, rating: chart.rating });
     }
-
     return out;
+  }
+
+  static getCompanionChartCandidates(fileNames, baseName, extensions) {
+    const names = Array.from(new Set((fileNames || []).map(name =>
+      String(name).split(/[/\\]/).pop().toLowerCase()
+    )));
+    const candidates = [];
+    if (baseName) {
+      const lowerBase = baseName.toLowerCase();
+      for (const extension of extensions) {
+        const candidate = `${lowerBase}.${extension}`;
+        if (names.includes(candidate) && !candidates.includes(candidate)) candidates.push(candidate);
+      }
+    }
+    const others = SMFile.sortChartFileNames(names.filter(name =>
+      extensions.includes(SMFile.getChartFileExtension(name)) && !candidates.includes(name)
+    ));
+    return candidates.concat(others);
+  }
+
+  static mergeMissingMedia(out, sibling) {
+    if (!out.audio && sibling.audio) out.audio = sibling.audio;
+    if (!out.audioUrl && sibling.audioUrl) {
+      out.audio = sibling.audio || out.audio;
+      out.audioUrl = sibling.audioUrl;
+    }
+    if (!out.banner && sibling.banner) out.banner = sibling.banner;
+    if (!out.bannerUrl && sibling.bannerUrl) {
+      out.banner = sibling.banner || out.banner;
+      out.bannerUrl = sibling.bannerUrl;
+    }
+    if (!out.background && sibling.background) out.background = sibling.background;
+    if (!out.backgroundUrl && sibling.backgroundUrl) {
+      out.background = sibling.background || out.background;
+      out.backgroundUrl = sibling.backgroundUrl;
+    }
+    if ((!out.backgrounds || out.backgrounds.length === 0) && Array.isArray(sibling.backgrounds) && sibling.backgrounds.length) {
+      out.backgrounds = sibling.backgrounds.map(entry => ({ ...entry }));
+    }
+    if (!out.cdtitle && sibling.cdtitle) out.cdtitle = sibling.cdtitle;
+    if (!out.cdtitleUrl && sibling.cdtitleUrl) {
+      out.cdtitle = sibling.cdtitle || out.cdtitle;
+      out.cdtitleUrl = sibling.cdtitleUrl;
+    }
+    if (!out.lyrics && sibling.lyrics) out.lyrics = sibling.lyrics;
+    if (!out.lyricsContent && sibling.lyricsContent) out.lyricsContent = sibling.lyricsContent;
+  }
+
+  static async applyDWICompanionMedia(out, source, src) {
+    const extensions = SMFile.getSupportedChartExtensions().filter(extension => extension !== 'dwi');
+    const chartFileName = String(src.chartFileName || '').split(/[/\\]/).pop();
+    const extension = SMFile.getChartFileExtension(chartFileName);
+    const baseName = extension ? chartFileName.slice(0, -(extension.length + 1)) : chartFileName;
+    let candidates = [];
+    if (src.files) {
+      candidates = SMFile.getCompanionChartCandidates(Object.keys(src.files), baseName, extensions);
+    } else if (Array.isArray(src.fileNames)) {
+      candidates = SMFile.getCompanionChartCandidates(src.fileNames, baseName, extensions);
+    } else if (src.baseUrl != null && baseName) {
+      candidates = extensions.map(extension => `${baseName}.${extension}`);
+    }
+    for (const candidate of candidates) {
+      let content = null;
+      if (src.files) {
+        const file = src.files[candidate.toLowerCase()];
+        if (file) content = await SMFile.readFileContent(file);
+      } else if (src.loadText) {
+        content = await src.loadText(candidate);
+      } else if (src.baseUrl != null) {
+        const baseUrl = src.baseUrl ? (src.baseUrl.endsWith('/') ? src.baseUrl : src.baseUrl + '/') : '';
+        content = await SMFile.loadTextFile(SMFile.resolveFileUrl(candidate, baseUrl));
+      }
+      if (!content) continue;
+      try {
+        const sibling = await SMFile.parse(content, {
+          ...source,
+          chartFileName: candidate,
+          skipMediaFallback: true,
+          loadText: src.loadText,
+          fileNames: src.fileNames
+        }, SMFile.getChartFileExtension(candidate));
+        SMFile.mergeMissingMedia(out, sibling);
+      } catch (error) {}
+    }
   }
 
   /**
@@ -25760,6 +26459,7 @@ class FileTools {
       'mov': 'video/quicktime',
       'sm': 'text/plain',
       'ssc': 'text/plain',
+      'dwi': 'text/plain',
       'json': 'application/json',
       'txt': 'text/plain'
     };
@@ -26713,6 +27413,8 @@ class Boot {
       }
     }
     
+    Account.settings.chartFormatPriority = SMFile.sanitizeChartFormatPriority(Account.settings.chartFormatPriority);
+
     Account.version = currentVersion;
     saveAccount();
   }
@@ -26754,7 +27456,8 @@ class Boot {
     game.time.advancedTiming = true;
 
     game.world.updateOnlyExistingChildren = true;
-
+    
+    // Modding API signals
     game.onMenuIn = new Phaser.Signal();
     game.onMenuOut = new Phaser.Signal();
     game.onStateChange = new Phaser.Signal();
@@ -27760,26 +28463,30 @@ class LoadLocalSongs {
     const baseUrl = `assets/songs/${folderName}/`;
     
     try {
-      // Try to load .sm file with same name as folder
-      let smUrl = baseUrl + folderName + '.sm';
-      let smContent = await FileTools.loadTextFile(smUrl);
-      
-      // If that fails, look for any .sm file in the folder
-      if (!smContent) {
-        const alternativeNames = ['song.sm', 'chart.sm', 'steps.sm'];
-        for (const name of alternativeNames) {
-          smContent = await FileTools.loadTextFile(baseUrl + name);
-          if (smContent) break;
+      let smContent = null;
+      let chartFormat = '';
+      let chartFileName = '';
+      const priority = SMFile.getChartFormatPriority();
+      const baseNames = [folderName, 'song', 'chart', 'steps'];
+      for (const baseName of baseNames) {
+        for (const extension of priority) {
+          const content = await FileTools.loadTextFile(`${baseUrl}${baseName}.${extension}`);
+          if (content) {
+            smContent = content;
+            chartFormat = extension;
+            chartFileName = `${baseName}.${extension}`;
+            break;
+          }
         }
+        if (smContent) break;
       }
 
       if (!smContent) {
-        throw new Error(`No .sm file found in ${folderName}`);
+        throw new Error(`No supported chart file found in ${folderName}`);
       }
 
-      // Parse the SM file
       try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(smContent, { type: 'local', baseUrl }); } catch (e) {}
-      const chart = await SMFile.parse(smContent, { baseUrl });
+      const chart = await SMFile.parse(smContent, { baseUrl, chartFileName }, chartFormat);
       try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(chart, { type: 'local_parsed', baseUrl }); } catch (e) {}
       chart.folderName = folderName;
       chart.isLocal = true;
@@ -28016,25 +28723,21 @@ class LoadExternalSongs {
         chartFiles[file.name.toLowerCase()] = file;
       }
 
-      const chartFileNames = Object.keys(chartFiles).filter(name => name.endsWith(".sm"));
+      const chartFileNames = SMFile.sortChartFileNames(Object.keys(chartFiles));
 
       if (chartFileNames.length === 0) {
-        // No chart files the folder is empty or is not a chart folder
         return null;
       }
 
-      for (const smFileName of chartFileNames) {
+      for (const chartFileName of chartFileNames) {
         try {
-          // Try to parse the chart file
-          const content = await this.fileSystem.readFileContent(chartFiles[smFileName]);
-          try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(content, { type: 'external_dir', fileName: smFileName }); } catch (e) {}
-          const chart = await SMFile.parse(content, { files: chartFiles });
-          try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(chart, { type: 'external_dir_parsed', fileName: smFileName }); } catch (e) {}
+          const content = await this.fileSystem.readFileContent(chartFiles[chartFileName]);
+          try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(content, { type: 'external_dir', fileName: chartFileName }); } catch (e) {}
+          const chart = await SMFile.parse(content, { files: chartFiles, chartFileName }, SMFile.getChartFileExtension(chartFileName));
+          try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(chart, { type: 'external_dir_parsed', fileName: chartFileName }); } catch (e) {}
           
           if (chart && chart.difficulties && chart.difficulties.length > 0) {
-            // Chart file parsed successfully
-            chart.folderName = dirEntry.name || `External_Song_${smFileName}`;
-            // Relative path usable with FileSystemTools.getDirectory (NW.js/Cordova storage)
+            chart.folderName = dirEntry.name || `External_Song_${chartFileName}`;
             chart.externalPath = (dirEntry.fullPath || "").replace(/^\//, "");
             chart.isLocal = true;
             chart.isExternal = true;
@@ -28042,8 +28745,7 @@ class LoadExternalSongs {
             return chart;
           }
         } catch (parseError) {
-          // Failed to parse, continue loading next chart
-          console.warn(`Failed to parse ${smFileName}:`, parseError);
+          console.warn(`Failed to parse ${chartFileName}:`, parseError);
           continue;
         }
       }
@@ -28218,18 +28920,18 @@ class LoadExternalSongs {
    * @returns {Promise<Object|null>} The parsed chart, or null if none could be loaded
    */
   async processSongFiles(files, folderName) {
-    const chartFileNames = Object.keys(files).filter(name => name.endsWith(".sm"));
+    const chartFileNames = SMFile.sortChartFileNames(Object.keys(files));
     
     if (chartFileNames.length === 0) {
       return null;
     }
 
-    for (const smFileName of chartFileNames) {
+    for (const chartFileName of chartFileNames) {
       try {
-        const content = await this.fileSystem.readFileContent(files[smFileName]);
-        try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(content, { type: 'external_dir_map', fileName: smFileName }); } catch (e) {}
-        const chart = await SMFile.parse(content, { files });
-        try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(chart, { type: 'external_dir_map_parsed', fileName: smFileName }); } catch (e) {}
+        const content = await this.fileSystem.readFileContent(files[chartFileName]);
+        try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(content, { type: 'external_dir_map', fileName: chartFileName }); } catch (e) {}
+        const chart = await SMFile.parse(content, { files, chartFileName }, SMFile.getChartFileExtension(chartFileName));
+        try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(chart, { type: 'external_dir_map_parsed', fileName: chartFileName }); } catch (e) {}
         
         if (chart && chart.difficulties && chart.difficulties.length > 0) {
           chart.folderName = folderName;
@@ -28237,7 +28939,7 @@ class LoadExternalSongs {
           return chart;
         }
       } catch (parseError) {
-        console.warn(`Failed to parse ${smFileName}:`, parseError);
+        console.warn(`Failed to parse ${chartFileName}:`, parseError);
         continue;
       }
     }
@@ -28356,25 +29058,24 @@ class LoadSongFolder {
         fileMap[files[i].name.toLowerCase()] = files[i];
       }
 
-      // Find .sm file
-      const chartFileNames = Object.keys(fileMap).filter(name => name.endsWith(".sm"));
+      const chartFileNames = SMFile.sortChartFileNames(Object.keys(fileMap));
 
       if (chartFileNames.length === 0) {
-        this.showError(__("No .sm file found||No se encontró el archivo .sm"));
+        this.showError(__("No supported chart file found||No se encontró un archivo de chart compatible"));
         return;
       }
 
-      const smFileName = chartFileNames[0];
-      const content = await FileTools.readTextFile(fileMap[smFileName]);
+      const chartFileName = chartFileNames[0];
+      const content = await FileTools.readTextFile(fileMap[chartFileName]);
 
-      const chart = await SMFile.parse(content, { files: fileMap });
+      const chart = await SMFile.parse(content, { files: fileMap, chartFileName }, SMFile.getChartFileExtension(chartFileName));
       
       if (chart.error) {
-        this.showError(__("Error in SM file||Error en el archivo SM"));
+        this.showError(__("Error in chart file||Error en el archivo de chart"));
         return;
       }
       
-      chart.folderName = `Single_External_${smFileName}`;
+      chart.folderName = `Single_External_${chartFileName}`;
       chart.isExternal = true;
       chart.loaded = true;
 
@@ -28423,51 +29124,41 @@ class LoadSongFolder {
    * @returns {Promise<void>} Resolves once the chart and its assets have been loaded
    */
   async processZipContent(zipContent, callback) {
-    // Find .sm file
-    let smFile = null;
-    let smFilename = null;
-  
+    const chartEntries = [];
     zipContent.forEach((relativePath, file) => {
-      if (!smFile && !file.dir && relativePath.toLowerCase().endsWith(".sm")) {
-        smFile = file;
-        smFilename = relativePath;
+      if (!file.dir && SMFile.isChartFile(relativePath)) {
+        chartEntries.push({ relativePath, file });
       }
     });
   
-    if (!smFile) {
-      this.showError(__("No .sm file found in ZIP||No se encontró el archivo .sm en el ZIP"));
+    const sortedChartNames = SMFile.sortChartFileNames(chartEntries.map(entry => entry.relativePath));
+    if (sortedChartNames.length === 0) {
+      this.showError(__("No supported chart file found in ZIP||No se encontró un archivo de chart compatible en el ZIP"));
       return;
     }
   
-    // Parse SM file
-    const smContent = await smFile.async("text");
-    const basePath = smFilename.split("/").slice(0, -1).join("/");
-    const chart = await SMFile.parse(smContent, { baseUrl: basePath });
-  
-    if (chart.error) {
-      this.showError(__("Error in SM file||Error en el archivo SM"));
-      return;
-    }
-  
-    chart.folderName = `Single_External_${smFilename}`;
-    chart.loaded = true;
-    chart.files = {};
-  
-    // Helper: find a zip entry for a given filename
+    const chartFilename = sortedChartNames[0];
+    const chartFile = chartEntries.find(entry => entry.relativePath === chartFilename).file;
+    const smContent = await chartFile.async("text");
+    const basePath = chartFilename.split("/").slice(0, -1).join("/");
+    const zipFileNames = [];
+    zipContent.forEach((relativePath, file) => {
+      if (!file.dir && relativePath.split("/").slice(0, -1).join("/") === basePath) {
+        zipFileNames.push(relativePath.split("/").pop());
+      }
+    });
+
     const findEntry = (filename) => {
       if (!filename) return null;
-  
-      // 1. Exact match
+
       let entry = zipContent.file(filename);
       if (entry) return entry;
-  
-      // 2. Relative to SM base path
+
       if (basePath) {
         entry = zipContent.file(basePath + "/" + filename);
         if (entry) return entry;
       }
-  
-      // 3. Case-insensitive, match on basename (safer than includes)
+
       const targetBase = filename.toLowerCase().split("/").pop();
       let found = null;
       zipContent.forEach((relativePath, file) => {
@@ -28477,6 +29168,27 @@ class LoadSongFolder {
       });
       return found;
     };
+
+    const loadText = async filename => {
+      const entry = findEntry(filename);
+      return entry ? await entry.async("text") : null;
+    };
+
+    const chart = await SMFile.parse(smContent, {
+      baseUrl: basePath,
+      chartFileName: chartFilename,
+      fileNames: zipFileNames,
+      loadText
+    }, SMFile.getChartFileExtension(chartFilename));
+
+    if (chart.error) {
+      this.showError(__("Error in chart file||Error en el archivo de chart"));
+      return;
+    }
+
+    chart.folderName = `Single_External_${chartFilename}`;
+    chart.loaded = true;
+    chart.files = {};
   
     const loadFileFromZip = async (filename, targetProp) => {
       if (!filename) return null;
@@ -28619,7 +29331,7 @@ class LoadExternalSongFile {
       // Try to parse the chart file
       const content = await this.fileSystem.readFileContent(smFile);
       try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(content, { type: 'external', fileName: this.fileName, path: this.filePath }); } catch (e) {}
-      const chart = await SMFile.parse(content, { files: chartFiles });
+      const chart = await SMFile.parse(content, { files: chartFiles, chartFileName: this.fileName }, SMFile.getChartFileExtension(this.fileName));
       try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(chart, { type: 'external_parsed', fileName: this.fileName, path: this.filePath }); } catch (e) {}
       
       if (chart && chart.difficulties && chart.difficulties.length > 0) {
@@ -29099,6 +29811,7 @@ class MainMenu {
    */
   showHomeMenu() {
     const carousel = new CarouselMenu(0, game.height / 2 - 16, 112, 64, {
+      id: 'home',
       align: 'left',
       bgcolor: 'brown',
       fgcolor: '#ffffff',
@@ -29129,6 +29842,7 @@ class MainMenu {
    */
   startGame() {
     const carousel = new CarouselMenu(0, game.height / 2 - 16, 112,   64, {
+      id: 'startGame',
       align: 'left',
       bgcolor: 'brown',
       fgcolor: '#ffffff',
@@ -29155,6 +29869,7 @@ class MainMenu {
    */
   showExtraSongs() {
     const carousel = new CarouselMenu(0, game.height / 2 - 16, 112,   64, {
+      id: 'extraSongs',
       align: 'left',
       bgcolor: 'brown',
       fgcolor: '#ffffff',
@@ -29187,6 +29902,7 @@ class MainMenu {
    */
   showExtras() {
     const carousel = new CarouselMenu(0, game.height / 2 - 16, 112,   64, {
+      id: 'extras',
       align: 'left',
       bgcolor: 'brown',
       fgcolor: '#ffffff',
@@ -29216,6 +29932,7 @@ class MainMenu {
    */
   showFeedback() {
     const carousel = new CarouselMenu(0, game.height / 2 - 16, 112,   64, {
+      id: 'feedback',
       align: 'left',
       bgcolor: 'brown',
       fgcolor: '#ffffff',
@@ -29337,7 +30054,7 @@ class MainMenu {
    * Opens the native file picker for .sm/.zip files and loads the chosen song folder.
    */
   startFileSelect() {
-    game.state.start('FileSelect', true, false, ['sm', 'zip'], (entry) => {
+    game.state.start('FileSelect', true, false, [...SMFile.getSupportedChartExtensions(), 'zip'], (entry) => {
       const fileName = entry.name;
       const folderPath = FileTools.getDirectory(entry.fullPath);
       
@@ -30087,6 +30804,37 @@ class Settings {
       }
     );
     
+    const chartFormatOptions = SMFile.getSupportedChartExtensions();
+    const chartFormatPermutations = [];
+    const buildChartFormatPermutations = (remaining, current) => {
+      if (!remaining.length) {
+        chartFormatPermutations.push(current.slice());
+        return;
+      }
+      remaining.forEach((extension, index) => {
+        buildChartFormatPermutations(
+          remaining.slice(0, index).concat(remaining.slice(index + 1)),
+          current.concat(extension)
+        );
+      });
+    };
+    buildChartFormatPermutations(chartFormatOptions, []);
+    const chartFormatChoices = chartFormatPermutations.map(priority =>
+      priority.map(extension => extension.toUpperCase()).join(', ')
+    );
+    const currentPriorityKey = SMFile.getChartFormatPriority().join(',');
+    const currentChartFormatIndex = Math.max(0, chartFormatPermutations.findIndex(priority => priority.join(',') === currentPriorityKey));
+    settingsWindow.addSettingItem(
+      __("(Chart Format Priority|Prioridad de Formato de Chart)"),
+      chartFormatChoices,
+      currentChartFormatIndex,
+      index => {
+        Account.settings.chartFormatPriority = chartFormatPermutations[index].slice();
+        saveAccount();
+        restartNeeded = true;
+      }
+    );
+
     // Beat lines
     settingsWindow.addSettingItem(
       __("(Enable Beat Lines|Activar Líneas de Beat)"),
@@ -32010,7 +32758,7 @@ class FileSelect {
     if (this.extensions !== null) {
       entries = entries.filter(entry => {
         if (entry.isDirectory) return true;
-        const ext = FileTools.getExtension(entry.name);
+        const ext = FileTools.getExtension(entry.name).toLowerCase();
         return this.extensions.includes(ext);
       });
     }
@@ -32074,12 +32822,13 @@ class FileSelect {
       ogg: 3,
       wma: 3,
       sm: 5,
-      scc: 5,
+      ssc: 5,
+      dwi: 5,
       zip: 5
     };
     
     sortedEntries.forEach(entry => {
-      const ext = FileTools.getExtension(entry.name);
+      const ext = FileTools.getExtension(entry.name).toLowerCase();
       this.carousel.addItem(entry.name, () => this.onEntrySelected(entry), {
         entry: entry,
         icon: entry.isDirectory ? 2 : fileIcons[ext] || 1,
@@ -33679,11 +34428,8 @@ class DecodeAvi {
 
       const dirEntry = await fileSystem.getDirectory(this.song.externalPath);
       const entries = await fileSystem.listFiles(dirEntry);
-      const chartEntry = entries.find(e => {
-        if (!e.name) return false;
-        const lower = e.name.toLowerCase();
-        return lower.endsWith(".sm")
-      });
+      const chartName = SMFile.pickChartFileName(entries.filter(entry => entry.name && !entry.isDirectory).map(entry => entry.name));
+      const chartEntry = entries.find(entry => entry.name === chartName);
       if (!chartEntry) return;
 
       const chartFile = await fileSystem.getFile(chartEntry);
@@ -35014,6 +35760,7 @@ class CharacterSelect {
     this.updateEquipmentText('front_hair');
 
     this.customizationMenu = new CarouselMenu(0, 8, 100, 130, {
+      id: 'characterCustomization',
       bgcolor: "#2c3e50",
       fgcolor: "#ffffff",
       align: "left",
@@ -39640,6 +40387,7 @@ class Results {
     const y = this.gameData.character ? 53 : 40;
     
     const menu = new CarouselMenu(160 - 4, y, 80, height, {
+      id: 'results',
       bgcolor: 'brown',
       fgcolor: '#ffffff'
     });
@@ -39949,6 +40697,7 @@ class ResultsMulti extends Results {
    */
   showMenu() {
     const menu = new CarouselMenu(game.width / 2 - 25, 50, 50, 80, {
+      id: 'resultsMulti',
       gradient: false,
       bgcolor: 'brown',
       fgcolor: '#ffffff',
@@ -42222,6 +42971,7 @@ class Editor {
   
     /** @type {CarouselMenu} Main editor home menu. */
     this.mainCarousel = new CarouselMenu(0, 0, leftWidth, game.height / 2, {
+      id: "editorMain",
       align: "left",
       bgcolor: "#9b59b6",
       fgcolor: "#ffffff",
@@ -42747,6 +43497,7 @@ class Editor {
    */
   showEditMenu() {
     const carousel = new CarouselMenu(0, 0, game.width / 2, game.height / 2, {
+      id: "editorEdit",
       align: "left",
       bgcolor: "#e67e22",
       fgcolor: "#ffffff",
@@ -42768,6 +43519,7 @@ class Editor {
    */
   showExportMenu() {
     const carousel = new CarouselMenu(0, 0, game.width / 2, game.height / 2, {
+      id: "editorProject",
       align: "left",
       bgcolor: "#e67e22",
       fgcolor: "#ffffff",
@@ -44468,7 +45220,7 @@ class Editor {
       }
 
       const packageFileNames = Object.keys(fileMap).filter(name => name.endsWith(".zip") || name.endsWith(".pmz"));
-      const chartFileNames = Object.keys(fileMap).filter(name => name.endsWith(".sm"));
+      const chartFileNames = SMFile.sortChartFileNames(Object.keys(fileMap).filter(name => SMFile.isChartFile(name)));
 
       if (packageFileNames.length > 0) {
         const zipFileName = packageFileNames[0];
@@ -44483,11 +45235,11 @@ class Editor {
         return;
       }
 
-      const smFileName = chartFileNames[0];
-      const content = await FileTools.readTextFile(fileMap[smFileName.toLowerCase()]);
+      const chartFileName = chartFileNames[0];
+      const content = await FileTools.readTextFile(fileMap[chartFileName.toLowerCase()]);
 
-      const chart = await SMFile.parse(content, { files: fileMap });
-      chart.folderName = `Single_External_${smFileName}`;
+      const chart = await SMFile.parse(content, { files: fileMap, chartFileName }, SMFile.getChartFileExtension(chartFileName));
+      chart.folderName = `Single_External_${chartFileName}`;
       chart.loaded = true;
       
       this.showLoadingScreen(__("Processing Files||Procesando Archivos"));
@@ -44675,25 +45427,50 @@ class Editor {
    * @param {Object} zipContent - Unzipped song package data.
    */
   async importStepManiaSong(zipContent) {
-    // Find .sm file
-    let smFile = null;
-    let smFilename = null;
-
+    const chartEntries = [];
     zipContent.forEach((relativePath, file) => {
-      if (relativePath.toLowerCase().endsWith(".sm") && !smFile) {
-        smFile = file;
-        smFilename = relativePath;
+      if (!file.dir && SMFile.isChartFile(relativePath)) {
+        chartEntries.push({ relativePath, file });
       }
     });
 
-    if (!smFile) {
-      throw new Error("No .sm file found in ZIP");
+    const sortedChartNames = SMFile.sortChartFileNames(chartEntries.map(entry => entry.relativePath));
+    if (sortedChartNames.length === 0) {
+      throw new Error("No supported chart file found in ZIP");
     }
 
-    // Parse SM file
-    const smContent = await smFile.async("text");
-    const basePath = smFilename.split("/").slice(0, -1).join("/");
-    const chart = await SMFile.parse(smContent, { baseUrl: basePath });
+    const chartFilename = sortedChartNames[0];
+    const chartFile = chartEntries.find(entry => entry.relativePath === chartFilename).file;
+    const smContent = await chartFile.async("text");
+    const basePath = chartFilename.split("/").slice(0, -1).join("/");
+    const zipFileNames = [];
+    zipContent.forEach((relativePath, file) => {
+      if (!file.dir && relativePath.split("/").slice(0, -1).join("/") === basePath) {
+        zipFileNames.push(relativePath.split("/").pop());
+      }
+    });
+    const findCompanionEntry = (filename) => {
+      let fileEntry = zipContent.file(filename);
+      if (!fileEntry && basePath) fileEntry = zipContent.file(basePath + "/" + filename);
+      if (fileEntry) return fileEntry;
+      const targetBase = filename.toLowerCase().split("/").pop();
+      let found = null;
+      zipContent.forEach((relativePath, file) => {
+        if (found || file.dir) return;
+        if (relativePath.toLowerCase().split("/").pop() === targetBase) found = file;
+      });
+      return found;
+    };
+    const loadCompanionText = async filename => {
+      const fileEntry = findCompanionEntry(filename);
+      return fileEntry ? await fileEntry.async("text") : null;
+    };
+    const chart = await SMFile.parse(smContent, {
+      baseUrl: basePath,
+      chartFileName: chartFilename,
+      fileNames: zipFileNames,
+      loadText: loadCompanionText
+    }, SMFile.getChartFileExtension(chartFilename));
 
     this.song = { chart, difficultyIndex: 0 };
     this.files = {
@@ -44803,7 +45580,7 @@ class Editor {
    */
   async importSMFile(file) {
     const content = await FileTools.readTextFile(file);
-    const chart = await SMFile.parse(content, { baseUrl: "" });
+    const chart = await SMFile.parse(content, { baseUrl: "", chartFileName: file.name }, SMFile.getChartFileExtension(file.name));
 
     this.stopPlayback();
     this.abortPreview();
@@ -46724,7 +47501,6 @@ class Credits {
       { text: "itch.io", font: FONTS.default_shadow, tint: 0xffffff, spacing: 8 },
       { text: "SArpnt (stepmania-js)", font: FONTS.default_shadow, tint: 0xffffff, spacing: 8 },
       { text: "devilanirudh (ffmpeg-wasm-lite)", font: FONTS.default_shadow, tint: 0xffffff, spacing: 8 },
-      { text: "NW.js", font: FONTS.default_shadow, tint: 0xffffff, spacing: 8 },
       { text: __("You!||¡Tú!"), font: FONTS.bold_shadow, tint: [0xffffff, 0x05ff00], spacing: 25 },
       
       { text: COPYRIGHT, font: FONTS.default_shadow, tint: 0x888888, spacing: 40 },
@@ -46745,8 +47521,8 @@ class Credits {
         
         let currentFrame = 0;
         
-        game.time.events.loop(100, () => {
-          if (currentFrame < credit.tint.length-1) {
+        game.time.events.loop(32, () => {
+          if (currentFrame < credit.tint.length) {
             text.tint = credit.tint[currentFrame];
             currentFrame++;
           } else {
@@ -46816,8 +47592,6 @@ class Credits {
     }
     
     this.availableBackgrounds = [...new Set(this.availableBackgrounds)];
-    
-    console.log(`Found ${this.availableBackgrounds.length} backgrounds for slideshow`);
   }
 
   /**
@@ -46883,8 +47657,6 @@ class Credits {
       this.creditsMusic.play().catch(error => {
         console.warn("Could not play credits music:", error);
       });
-      
-      console.log(`Playing credits music: ${randomSong.title || "Unknown Song"}`);
     }
   }
 

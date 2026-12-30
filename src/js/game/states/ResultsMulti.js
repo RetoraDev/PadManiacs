@@ -228,6 +228,7 @@ class ResultsMulti extends Results {
    */
   showMenu() {
     const menu = new CarouselMenu(game.width / 2 - 25, 50, 50, 80, {
+      id: 'resultsMulti',
       gradient: false,
       bgcolor: 'brown',
       fgcolor: '#ffffff',

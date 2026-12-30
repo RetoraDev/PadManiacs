@@ -263,7 +263,8 @@ class Boot {
     game.time.advancedTiming = true;
 
     game.world.updateOnlyExistingChildren = true;
-
+    
+    // Modding API signals
     game.onMenuIn = new Phaser.Signal();
     game.onMenuOut = new Phaser.Signal();
     game.onStateChange = new Phaser.Signal();

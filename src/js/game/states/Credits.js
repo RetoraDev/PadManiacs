@@ -84,7 +84,6 @@ class Credits {
       { text: "itch.io", font: FONTS.default_shadow, tint: 0xffffff, spacing: 8 },
       { text: "SArpnt (stepmania-js)", font: FONTS.default_shadow, tint: 0xffffff, spacing: 8 },
       { text: "devilanirudh (ffmpeg-wasm-lite)", font: FONTS.default_shadow, tint: 0xffffff, spacing: 8 },
-      { text: "NW.js", font: FONTS.default_shadow, tint: 0xffffff, spacing: 8 },
       { text: __("You!||¡Tú!"), font: FONTS.bold_shadow, tint: [0xffffff, 0x05ff00], spacing: 25 },
       
       { text: COPYRIGHT, font: FONTS.default_shadow, tint: 0x888888, spacing: 40 },
@@ -105,8 +104,8 @@ class Credits {
         
         let currentFrame = 0;
         
-        game.time.events.loop(100, () => {
-          if (currentFrame < credit.tint.length-1) {
+        game.time.events.loop(32, () => {
+          if (currentFrame < credit.tint.length) {
             text.tint = credit.tint[currentFrame];
             currentFrame++;
           } else {
@@ -176,8 +175,6 @@ class Credits {
     }
     
     this.availableBackgrounds = [...new Set(this.availableBackgrounds)];
-    
-    console.log(`Found ${this.availableBackgrounds.length} backgrounds for slideshow`);
   }
 
   /**
@@ -243,8 +240,6 @@ class Credits {
       this.creditsMusic.play().catch(error => {
         console.warn("Could not play credits music:", error);
       });
-      
-      console.log(`Playing credits music: ${randomSong.title || "Unknown Song"}`);
     }
   }
 

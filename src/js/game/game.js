@@ -340,7 +340,7 @@ const __updateRhythmPadSize = () => {
   document.body.style.setProperty("--rhythm-pad-btn-height", `${buttonHeight}px`);
   
   if (isLandscape) {
-    document.body.style.setProperty("--rhythm-pad-visibility-landscape", Account.settings.showRhythmPadInLandscape ? "visible" : "hidden");
+    document.body.style.setProperty("--rhythm-pad-visibility-landscape", Account.settings.touch.showRhythmPadInLandscape ? "visible" : "hidden");
   }
 };
               
