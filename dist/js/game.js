@@ -5,7 +5,7 @@
  * 
  * Source: https://github.com/RetoraDev/PadManiacs
  * Version: v1.3.0
- * Build: 12/29/2026, 10:38:23 AM
+ * Build: 12/30/2026, 12:48:49 AM
  * Platform: Web
  * Debug: false
  * Minified: false
@@ -40376,12 +40376,16 @@ class Jukebox {
     // Background system
     /** @type {Object|null} The currently active background descriptor. */
     this.currentBackground = null;
-    /** @type {Array} Queue of background descriptors waiting to be applied. */
-    this.backgroundQueue = [];
+    /** @type {string|null} Key identifying the active background descriptor. */
+    this.currentBackgroundKey = null;
+    /** @type {Object} Cache of background preview media elements by filename. */
+    this.backgroundElements = {};
     /** @type {CanvasBackground|null} Canvas background renderer. */
     this.backgroundSprite = null;
     /** @type {HTMLVideoElement|null} Video element used for video backgrounds. */
     this.videoElement = null;
+    /** @type {number} Timestamp of the last video frame update. */
+    this.lastVideoUpdate = 0;
     
     // Volume tunning
     /** @type {number} Minimum milliseconds between volume changes. */
@@ -40456,18 +40460,16 @@ class Jukebox {
   }
 
   /**
-   * Creates the background canvas and the hidden video element for video backgrounds.
+   * Creates the background canvas and resets background video state.
    */
   setupBackground() {
     /** @type {CanvasBackground} Canvas background renderer. */
     this.backgroundSprite = new CanvasBackground(0, 0);
     this.backgroundSprite.alpha = 0.4;
-    
-    // Create video element for background videos
-    /** @type {HTMLVideoElement} Muted looping video used for video backgrounds. */
-    this.videoElement = document.createElement("video");
-    this.videoElement.muted = true;
-    this.videoElement.loop = true;
+    /** @type {Object} Cache of background preview media elements by filename. */
+    this.backgroundElements = {};
+    /** @type {HTMLVideoElement|null} Muted looping video used for video backgrounds. */
+    this.videoElement = null;
   }
 
   /**
@@ -40886,35 +40888,282 @@ class Jukebox {
   }
 
   /**
-   * Clears the background canvas and draws the current song's background media.
+   * Checks whether a filename has a supported video extension.
+   * @param {string} name - File name or URL.
+   * @returns {boolean} True when the name looks like a video.
+   */
+  isVideoFilename(name) {
+    return /\.(mp4|webm|ogv|ogg|mov|m4v|avi|mkv)$/i.test(String(name || ""));
+  }
+
+  /**
+   * Converts a beat position to chart time in seconds.
+   * @param {number} beat - Beat position.
+   * @returns {number} Time in seconds.
+   */
+  beatToSec(beat) {
+    const chart = this.currentSong || {};
+    return SMFile.beatToSec(chart.bpmChanges || [], chart.stops || [], beat);
+  }
+
+  /**
+   * Returns the current chart time based on the audio element.
+   * @returns {number} Current chart time in seconds.
+   */
+  getBackgroundChartTime() {
+    const chart = this.currentSong || {};
+    const chartOffset = chart.offset || 0;
+    const userOffset = (Account.settings.userOffset || 0) / 1000;
+    return Math.max(0, (this.audioElement?.currentTime || 0) + chartOffset - userOffset);
+  }
+
+  /**
+   * Stops the active video and clears the background canvas.
+   */
+  clearBackgroundPreview() {
+    if (this.videoElement) {
+      try { this.videoElement.pause(); } catch (e) {}
+    }
+    this.videoElement = null;
+    if (this.backgroundSprite) {
+      this.backgroundSprite.ctx.clearRect(0, 0, game.width, game.height);
+      this.backgroundSprite.dirty();
+    }
+  }
+
+  /**
+   * Draws an image or video element onto the background canvas.
+   * @param {HTMLImageElement|HTMLVideoElement} element - Media element to draw.
+   */
+  drawBackgroundElement(element) {
+    if (!element || element.__errored) {
+      this.clearBackgroundPreview();
+      return;
+    }
+    try {
+      this.backgroundSprite.ctx.clearRect(0, 0, game.width, game.height);
+      this.backgroundSprite.ctx.drawImage(element, 0, 0, game.width, game.height);
+      this.backgroundSprite.dirty();
+    } catch (e) {
+      element.__errored = true;
+      this.clearBackgroundPreview();
+    }
+  }
+
+  /**
+   * Loads or reuses an image background and draws it when still active.
+   * @param {string} filename - Background filename key.
+   * @param {string} url - Image URL.
+   * @param {string} key - Descriptor key that requested this image.
+   */
+  loadBackgroundImage(filename, url, key) {
+    if (!url || filename === "undefined") {
+      this.clearBackgroundPreview();
+      return;
+    }
+    const cached = this.backgroundElements[filename];
+    if (cached && cached.__type === "image" && !cached.__errored) {
+      this.drawBackgroundElement(cached);
+      return;
+    }
+    const img = new Image();
+    img.__type = "image";
+    img.__url = url;
+    img.__errored = false;
+    img.onload = () => {
+      if (this.currentBackgroundKey !== key) return;
+      this.backgroundElements[filename] = img;
+      this.drawBackgroundElement(img);
+    };
+    img.onerror = () => {
+      img.__errored = true;
+      if (this.currentBackgroundKey !== key) return;
+      this.backgroundElements[filename] = img;
+      this.clearBackgroundPreview();
+    };
+    img.src = url;
+  }
+
+  /**
+   * Loads or reuses a muted, looping video background and draws it when active.
+   * @param {string} filename - Background filename key.
+   * @param {string} url - Video URL.
+   * @param {string} key - Descriptor key that requested this video.
+   */
+  loadBackgroundVideo(filename, url, key) {
+    if (!url || filename === "undefined") {
+      this.clearBackgroundPreview();
+      return;
+    }
+    const cached = this.backgroundElements[filename];
+    if (cached && cached.__type === "video" && !cached.__errored) {
+      this.videoElement = cached;
+      cached.muted = true;
+      cached.volume = 0;
+      cached.loop = true;
+      if (cached.readyState >= 2) this.drawBackgroundElement(cached);
+      return;
+    }
+    const video = document.createElement("video");
+    video.__type = "video";
+    video.__url = url;
+    video.__errored = false;
+    video.muted = true;
+    video.volume = 0;
+    video.loop = true;
+    video.autoplay = false;
+    video.preload = "auto";
+    video.addEventListener("canplaythrough", () => {
+      if (this.currentBackgroundKey !== key) return;
+      this.backgroundElements[filename] = video;
+      if (this.videoElement && this.videoElement !== video) {
+        try { this.videoElement.pause(); } catch (e) {}
+      }
+      this.videoElement = video;
+      if (video.readyState >= 2) this.drawBackgroundElement(video);
+    }, { once: true });
+    video.onerror = () => {
+      video.__errored = true;
+      if (this.currentBackgroundKey !== key) return;
+      this.backgroundElements[filename] = video;
+      this.clearBackgroundPreview();
+    };
+    video.src = url;
+  }
+
+  /**
+   * Applies a background descriptor to the canvas and starts loading its media.
+   * @param {Object} bg - Background descriptor with file, type, beat and optional url.
+   */
+  applyBackground(bg) {
+    const chart = this.currentSong || {};
+    const file = bg && bg.file;
+    this.currentBackground = bg;
+
+    if (this.videoElement) {
+      try { this.videoElement.pause(); } catch (e) {}
+      this.videoElement = null;
+    }
+    this.backgroundSprite.ctx.clearRect(0, 0, game.width, game.height);
+    this.backgroundSprite.dirty();
+
+    if (!file || file === "-nosongbg-") return;
+
+    const isVideo = bg.type === "video" || this.isVideoFilename(file);
+    const url = bg.url || (file === chart.background ? chart.backgroundUrl : null);
+    if (isVideo) this.loadBackgroundVideo(file, url, this.currentBackgroundKey);
+    else this.loadBackgroundImage(file, url, this.currentBackgroundKey);
+  }
+
+  /**
+   * Synchronizes a background video's playback position with the audio element.
+   * @param {HTMLVideoElement} video - Video element to synchronize.
+   * @param {Object} bg - Active background descriptor.
+   * @param {number} now - Current chart time in seconds.
+   */
+  syncBackgroundVideo(video, bg, now) {
+    if (!video || video.__errored) return;
+    video.muted = true;
+    video.volume = 0;
+    video.loop = true;
+
+    const activeBeat = (bg.beat != null && isFinite(bg.beat)) ? bg.beat : 0;
+    const startSec = this.beatToSec(activeBeat);
+    let target = Math.max(0, (now || 0) - startSec);
+
+    if (this.isPlaying) {
+      if (video.paused) {
+        try {
+          const p = video.play();
+          if (p && p.catch) p.catch(() => {});
+        } catch (e) {}
+      }
+      if (isFinite(video.duration) && video.duration > 0) {
+        target = target % video.duration;
+        if (Math.abs((video.currentTime || 0) - target) > 0.2) {
+          try { video.currentTime = target; } catch (e) {}
+        }
+      }
+      if (game.time.now - (this.lastVideoUpdate || 0) >= 66) {
+        this.lastVideoUpdate = game.time.now;
+        if (video.readyState >= 2) this.drawBackgroundElement(video);
+      }
+    } else {
+      if (!video.paused) {
+        try { video.pause(); } catch (e) {}
+      }
+      if (isFinite(video.duration) && video.duration > 0) target = target % video.duration;
+      const cur = video.currentTime || 0;
+      if (Math.abs(cur - target) > 0.05) {
+        try { video.currentTime = target; } catch (e) {}
+        const drawWhenReady = () => {
+          if (this.videoElement === video && video.readyState >= 2) this.drawBackgroundElement(video);
+        };
+        if (video.readyState >= 2) drawWhenReady();
+        else video.addEventListener('seeked', drawWhenReady, { once: true });
+      } else if (video.readyState >= 2) {
+        this.drawBackgroundElement(video);
+      }
+    }
+  }
+
+  /**
+   * Selects and draws the background active at the current song time.
+   */
+  updateBackgroundPreview() {
+    const chart = this.currentSong;
+    if (!chart || !this.backgroundSprite) return;
+
+    const now = this.getBackgroundChartTime();
+    let active = null;
+    if (chart.background || chart.backgroundUrl) {
+      const file = chart.background || chart.backgroundUrl;
+      active = {
+        file,
+        url: chart.backgroundUrl,
+        type: this.isVideoFilename(file) ? "video" : "image",
+        beat: -Infinity
+      };
+    } else {
+      active = { file: "-nosongbg-", type: "image", beat: -Infinity };
+    }
+
+    const backgrounds = Array.isArray(chart.backgrounds) ? chart.backgrounds : [];
+    for (let i = 0; i < backgrounds.length; i++) {
+      const bg = backgrounds[i];
+      if (!bg) continue;
+      if (now >= this.beatToSec(bg.beat) - 0.0001) active = bg;
+    }
+
+    const activeUrl = active.url || (active.file === chart.background ? chart.backgroundUrl : "") || "";
+    const key = (active.beat != null ? active.beat : -1) + "|" + (active.file || "") + "|" + (active.type || "") + "|" + activeUrl;
+    if (key !== this.currentBackgroundKey) {
+      this.currentBackgroundKey = key;
+      this.applyBackground(active);
+    }
+
+    const isVideo = active.type === "video" || this.isVideoFilename(active.file);
+    if (isVideo && this.videoElement && !this.videoElement.__errored) {
+      this.syncBackgroundVideo(this.videoElement, active, now);
+    } else if (isVideo && this.videoElement && this.videoElement.__errored) {
+      this.clearBackgroundPreview();
+    } else if (!isVideo && this.videoElement) {
+      try { this.videoElement.pause(); } catch (e) {}
+      this.videoElement = null;
+    }
+  }
+
+  /**
+   * Resets background preview state for the current song and applies its background.
    */
   updateBackground() {
-    // TODO: Implement background videos correctly 
-    
-    // Clear current background
+    this.currentBackground = null;
+    this.currentBackgroundKey = null;
+    this.disposeBackground();
     this.backgroundSprite.ctx.clearRect(0, 0, 240, 140);
     this.backgroundSprite.dirty();
-    this.videoElement.src = "";
-    
-    // Load song background
-    if (this.currentSong.backgroundUrl) {
-      const bgImg = new Image();
-      bgImg.onload = () => {
-        this.backgroundSprite.ctx.drawImage(bgImg, 0, 0, 240, 140);
-        this.backgroundSprite.dirty();
-      };
-      bgImg.src = this.currentSong.backgroundUrl;
-    }
-    
-    // Handle background videos
-    if (this.currentSong.videoUrl) {
-      //this.videoElement.src = this.currentSong.videoUrl;
-      //this.videoElement.play();
-      
-      // Update video frame periodically
-      /** @type {number} Timestamp of the last video frame update. */
-      this.lastVideoUpdate = game.time.now;
-    }
+
+    this.updateBackgroundPreview();
   }
 
   /**
@@ -41075,6 +41324,7 @@ class Jukebox {
   play() {
     this.audioElement.play().then(() => {
       this.isPlaying = true;
+      this.updateBackgroundPreview();
     }).catch(error => {
       console.warn("Playback failed:", error);
       this.isPlaying = false;
@@ -41090,6 +41340,9 @@ class Jukebox {
   pause() {
     this.audioElement.pause();
     this.isPlaying = false;
+    if (this.videoElement) {
+      try { this.videoElement.pause(); } catch (e) {}
+    }
   }
 
   /**
@@ -41315,6 +41568,29 @@ class Jukebox {
   }
 
   /**
+   * Pauses and releases every background image/video element.
+   */
+  disposeBackground() {
+    this.currentBackground = null;
+    this.currentBackgroundKey = null;
+    if (this.backgroundElements) {
+      Object.keys(this.backgroundElements).forEach(filename => {
+        const element = this.backgroundElements[filename];
+        if (element && element.__type === "video") {
+          try { element.pause(); } catch (e) {}
+          element.src = "";
+        }
+      });
+    }
+    this.backgroundElements = {};
+    if (this.videoElement) {
+      try { this.videoElement.pause(); } catch (e) {}
+      this.videoElement.src = "";
+      this.videoElement = null;
+    }
+  }
+
+  /**
    * Saves the playback position, cleans up audio/visualizer resources, and exits.
    */
   exitJukebox() {
@@ -41324,11 +41600,7 @@ class Jukebox {
     // Clean up
     this.audioElement.pause();
     this.audioElement.src = "";
-    
-    if (this.videoElement) {
-      this.videoElement.pause();
-      this.videoElement.src = "";
-    }
+    this.disposeBackground();
     
     if (this.visualizer) {
       this.visualizer.destroy();
@@ -41353,18 +41625,9 @@ class Jukebox {
     
     this.updateLabelsDisplay();
     this.updateDurationDisplay();
+    this.updateBackgroundPreview();
     this.updateButtonStates();
     this.updateLyrics();
-    
-    // Update video background if playing
-    if (this.videoElement.src && this.videoElement.readyState >= 2) {
-      const currentTime = game.time.now;
-      if (currentTime - this.lastVideoUpdate >= 33) { // ~30fps
-        this.lastVideoUpdate = currentTime;
-        this.backgroundSprite.ctx.drawImage(this.videoElement, 0, 0, 240, 140);
-        this.backgroundSprite.dirty();
-      }
-    }
     
     this.handleInput();
   }
@@ -41497,11 +41760,7 @@ class Jukebox {
     // Clean up resources
     this.audioElement.pause();
     this.audioElement.src = "";
-    
-    if (this.videoElement) {
-      this.videoElement.pause();
-      this.videoElement.src = "";
-    }
+    this.disposeBackground();
     
     if (this.visualizer) {
       this.visualizer.destroy();

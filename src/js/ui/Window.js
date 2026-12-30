@@ -315,8 +315,9 @@ class Window extends Phaser.Sprite {
     // Ensure we don't show more items than we have
     this.visibleItems = Math.min(this.visibleItems, this.items.length);
     
-    // Ensure scroll offset is within bounds
-    this.scrollOffset = Math.max(0, Math.min(this.scrollOffset, this.items.length - this.visibleItems));
+    // Ensure scroll offset is within bounds and keeps the selection visible
+    this.scrollOffset = Math.max(0, Math.min(this.scrollOffset, Math.max(0, this.items.length - this.visibleItems)));
+    this.adjustScroll();
 
     // Calculate vertical centering
     const totalContentHeight = this.visibleItems * 8; // Total height of all visible items
@@ -464,12 +465,23 @@ class Window extends Phaser.Sprite {
    * Adjusts scroll offset so the selected item remains within the visible range.
    */
   adjustScroll() {
+    if (this.items.length === 0 || this.visibleItems <= 0) {
+      this.scrollOffset = 0;
+      return;
+    }
+
     // Adjust scroll offset to ensure selected item is visible
     if (this.selectedIndex < this.scrollOffset) {
       this.scrollOffset = this.selectedIndex;
     } else if (this.selectedIndex >= this.scrollOffset + this.visibleItems) {
       this.scrollOffset = this.selectedIndex - this.visibleItems + 1;
     }
+
+    this.scrollOffset = Phaser.Math.clamp(
+      this.scrollOffset,
+      0,
+      Math.max(0, this.items.length - this.visibleItems)
+    );
   }
 
   /**
@@ -553,7 +565,7 @@ class Window extends Phaser.Sprite {
    */
   selectIndex(index) {
     this.selectedIndex = index;
-    this.adjustScroll();
+    this.update();
     this.updateScrollBar();
   }
 
