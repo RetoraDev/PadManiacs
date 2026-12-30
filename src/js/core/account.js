@@ -31,6 +31,7 @@ const DEFAULT_ACCOUNT = {
     videoBackgroundOpacity: 0.9,
     videoFps: 2, // 30 FPS
     enableSongInfo: true,
+    chartFormatPriority: window.SUPPORTED_CHART_EXTENSIONS.slice(),
     enableTemperature: false,
     touch: {
       controlsScalePortrait: 1.0,

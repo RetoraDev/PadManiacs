@@ -488,7 +488,7 @@ class MainMenu {
    * Opens the native file picker for .sm/.zip files and loads the chosen song folder.
    */
   startFileSelect() {
-    game.state.start('FileSelect', true, false, ['sm', 'zip'], (entry) => {
+    game.state.start('FileSelect', true, false, [...SMFile.getSupportedChartExtensions(), 'zip'], (entry) => {
       const fileName = entry.name;
       const folderPath = FileTools.getDirectory(entry.fullPath);
       

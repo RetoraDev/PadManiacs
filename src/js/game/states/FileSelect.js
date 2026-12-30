@@ -180,7 +180,7 @@ class FileSelect {
     if (this.extensions !== null) {
       entries = entries.filter(entry => {
         if (entry.isDirectory) return true;
-        const ext = FileTools.getExtension(entry.name);
+        const ext = FileTools.getExtension(entry.name).toLowerCase();
         return this.extensions.includes(ext);
       });
     }
@@ -244,12 +244,13 @@ class FileSelect {
       ogg: 3,
       wma: 3,
       sm: 5,
-      scc: 5,
+      ssc: 5,
+      dwi: 5,
       zip: 5
     };
     
     sortedEntries.forEach(entry => {
-      const ext = FileTools.getExtension(entry.name);
+      const ext = FileTools.getExtension(entry.name).toLowerCase();
       this.carousel.addItem(entry.name, () => this.onEntrySelected(entry), {
         entry: entry,
         icon: entry.isDirectory ? 2 : fileIcons[ext] || 1,

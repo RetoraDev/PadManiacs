@@ -220,6 +220,8 @@ class Boot {
       }
     }
     
+    Account.settings.chartFormatPriority = SMFile.sanitizeChartFormatPriority(Account.settings.chartFormatPriority);
+
     Account.version = currentVersion;
     saveAccount();
   }

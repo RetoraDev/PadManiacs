@@ -2697,7 +2697,7 @@ class Editor {
       }
 
       const packageFileNames = Object.keys(fileMap).filter(name => name.endsWith(".zip") || name.endsWith(".pmz"));
-      const chartFileNames = Object.keys(fileMap).filter(name => name.endsWith(".sm"));
+      const chartFileNames = SMFile.sortChartFileNames(Object.keys(fileMap).filter(name => SMFile.isChartFile(name)));
 
       if (packageFileNames.length > 0) {
         const zipFileName = packageFileNames[0];
@@ -2712,11 +2712,11 @@ class Editor {
         return;
       }
 
-      const smFileName = chartFileNames[0];
-      const content = await FileTools.readTextFile(fileMap[smFileName.toLowerCase()]);
+      const chartFileName = chartFileNames[0];
+      const content = await FileTools.readTextFile(fileMap[chartFileName.toLowerCase()]);
 
-      const chart = await SMFile.parse(content, { files: fileMap });
-      chart.folderName = `Single_External_${smFileName}`;
+      const chart = await SMFile.parse(content, { files: fileMap, chartFileName }, SMFile.getChartFileExtension(chartFileName));
+      chart.folderName = `Single_External_${chartFileName}`;
       chart.loaded = true;
       
       this.showLoadingScreen(__("Processing Files||Procesando Archivos"));
@@ -2904,25 +2904,50 @@ class Editor {
    * @param {Object} zipContent - Unzipped song package data.
    */
   async importStepManiaSong(zipContent) {
-    // Find .sm file
-    let smFile = null;
-    let smFilename = null;
-
+    const chartEntries = [];
     zipContent.forEach((relativePath, file) => {
-      if (relativePath.toLowerCase().endsWith(".sm") && !smFile) {
-        smFile = file;
-        smFilename = relativePath;
+      if (!file.dir && SMFile.isChartFile(relativePath)) {
+        chartEntries.push({ relativePath, file });
       }
     });
 
-    if (!smFile) {
-      throw new Error("No .sm file found in ZIP");
+    const sortedChartNames = SMFile.sortChartFileNames(chartEntries.map(entry => entry.relativePath));
+    if (sortedChartNames.length === 0) {
+      throw new Error("No supported chart file found in ZIP");
     }
 
-    // Parse SM file
-    const smContent = await smFile.async("text");
-    const basePath = smFilename.split("/").slice(0, -1).join("/");
-    const chart = await SMFile.parse(smContent, { baseUrl: basePath });
+    const chartFilename = sortedChartNames[0];
+    const chartFile = chartEntries.find(entry => entry.relativePath === chartFilename).file;
+    const smContent = await chartFile.async("text");
+    const basePath = chartFilename.split("/").slice(0, -1).join("/");
+    const zipFileNames = [];
+    zipContent.forEach((relativePath, file) => {
+      if (!file.dir && relativePath.split("/").slice(0, -1).join("/") === basePath) {
+        zipFileNames.push(relativePath.split("/").pop());
+      }
+    });
+    const findCompanionEntry = (filename) => {
+      let fileEntry = zipContent.file(filename);
+      if (!fileEntry && basePath) fileEntry = zipContent.file(basePath + "/" + filename);
+      if (fileEntry) return fileEntry;
+      const targetBase = filename.toLowerCase().split("/").pop();
+      let found = null;
+      zipContent.forEach((relativePath, file) => {
+        if (found || file.dir) return;
+        if (relativePath.toLowerCase().split("/").pop() === targetBase) found = file;
+      });
+      return found;
+    };
+    const loadCompanionText = async filename => {
+      const fileEntry = findCompanionEntry(filename);
+      return fileEntry ? await fileEntry.async("text") : null;
+    };
+    const chart = await SMFile.parse(smContent, {
+      baseUrl: basePath,
+      chartFileName: chartFilename,
+      fileNames: zipFileNames,
+      loadText: loadCompanionText
+    }, SMFile.getChartFileExtension(chartFilename));
 
     this.song = { chart, difficultyIndex: 0 };
     this.files = {
@@ -3032,7 +3057,7 @@ class Editor {
    */
   async importSMFile(file) {
     const content = await FileTools.readTextFile(file);
-    const chart = await SMFile.parse(content, { baseUrl: "" });
+    const chart = await SMFile.parse(content, { baseUrl: "", chartFileName: file.name }, SMFile.getChartFileExtension(file.name));
 
     this.stopPlayback();
     this.abortPreview();

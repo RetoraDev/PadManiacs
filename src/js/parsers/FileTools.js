@@ -447,6 +447,7 @@ class FileTools {
       'mov': 'video/quicktime',
       'sm': 'text/plain',
       'ssc': 'text/plain',
+      'dwi': 'text/plain',
       'json': 'application/json',
       'txt': 'text/plain'
     };

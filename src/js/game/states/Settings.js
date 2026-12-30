@@ -386,6 +386,37 @@ class Settings {
       }
     );
     
+    const chartFormatOptions = SMFile.getSupportedChartExtensions();
+    const chartFormatPermutations = [];
+    const buildChartFormatPermutations = (remaining, current) => {
+      if (!remaining.length) {
+        chartFormatPermutations.push(current.slice());
+        return;
+      }
+      remaining.forEach((extension, index) => {
+        buildChartFormatPermutations(
+          remaining.slice(0, index).concat(remaining.slice(index + 1)),
+          current.concat(extension)
+        );
+      });
+    };
+    buildChartFormatPermutations(chartFormatOptions, []);
+    const chartFormatChoices = chartFormatPermutations.map(priority =>
+      priority.map(extension => extension.toUpperCase()).join(', ')
+    );
+    const currentPriorityKey = SMFile.getChartFormatPriority().join(',');
+    const currentChartFormatIndex = Math.max(0, chartFormatPermutations.findIndex(priority => priority.join(',') === currentPriorityKey));
+    settingsWindow.addSettingItem(
+      __("(Chart Format Priority|Prioridad de Formato de Chart)"),
+      chartFormatChoices,
+      currentChartFormatIndex,
+      index => {
+        Account.settings.chartFormatPriority = chartFormatPermutations[index].slice();
+        saveAccount();
+        restartNeeded = true;
+      }
+    );
+
     // Beat lines
     settingsWindow.addSettingItem(
       __("(Enable Beat Lines|Activar Líneas de Beat)"),

@@ -745,3 +745,6 @@ const VIDEO_EXTENSIONS =  ["mp4", "avi", "av1", "mkv", "3gp", "mov", "webm", "mp
 
 /** @type {array} Supported chart types */
 const SUPPORTED_GAME_MODES = ["dance-single"];
+
+/** @type {array} Supported chart file extensions in default priority order */
+window.SUPPORTED_CHART_EXTENSIONS = ["sm", "ssc", "dwi"];

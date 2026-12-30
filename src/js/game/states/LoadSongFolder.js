@@ -73,25 +73,24 @@ class LoadSongFolder {
         fileMap[files[i].name.toLowerCase()] = files[i];
       }
 
-      // Find .sm file
-      const chartFileNames = Object.keys(fileMap).filter(name => name.endsWith(".sm"));
+      const chartFileNames = SMFile.sortChartFileNames(Object.keys(fileMap));
 
       if (chartFileNames.length === 0) {
-        this.showError(__("No .sm file found||No se encontró el archivo .sm"));
+        this.showError(__("No supported chart file found||No se encontró un archivo de chart compatible"));
         return;
       }
 
-      const smFileName = chartFileNames[0];
-      const content = await FileTools.readTextFile(fileMap[smFileName]);
+      const chartFileName = chartFileNames[0];
+      const content = await FileTools.readTextFile(fileMap[chartFileName]);
 
-      const chart = await SMFile.parse(content, { files: fileMap });
+      const chart = await SMFile.parse(content, { files: fileMap, chartFileName }, SMFile.getChartFileExtension(chartFileName));
       
       if (chart.error) {
-        this.showError(__("Error in SM file||Error en el archivo SM"));
+        this.showError(__("Error in chart file||Error en el archivo de chart"));
         return;
       }
       
-      chart.folderName = `Single_External_${smFileName}`;
+      chart.folderName = `Single_External_${chartFileName}`;
       chart.isExternal = true;
       chart.loaded = true;
 
@@ -140,51 +139,41 @@ class LoadSongFolder {
    * @returns {Promise<void>} Resolves once the chart and its assets have been loaded
    */
   async processZipContent(zipContent, callback) {
-    // Find .sm file
-    let smFile = null;
-    let smFilename = null;
-  
+    const chartEntries = [];
     zipContent.forEach((relativePath, file) => {
-      if (!smFile && !file.dir && relativePath.toLowerCase().endsWith(".sm")) {
-        smFile = file;
-        smFilename = relativePath;
+      if (!file.dir && SMFile.isChartFile(relativePath)) {
+        chartEntries.push({ relativePath, file });
       }
     });
   
-    if (!smFile) {
-      this.showError(__("No .sm file found in ZIP||No se encontró el archivo .sm en el ZIP"));
+    const sortedChartNames = SMFile.sortChartFileNames(chartEntries.map(entry => entry.relativePath));
+    if (sortedChartNames.length === 0) {
+      this.showError(__("No supported chart file found in ZIP||No se encontró un archivo de chart compatible en el ZIP"));
       return;
     }
   
-    // Parse SM file
-    const smContent = await smFile.async("text");
-    const basePath = smFilename.split("/").slice(0, -1).join("/");
-    const chart = await SMFile.parse(smContent, { baseUrl: basePath });
-  
-    if (chart.error) {
-      this.showError(__("Error in SM file||Error en el archivo SM"));
-      return;
-    }
-  
-    chart.folderName = `Single_External_${smFilename}`;
-    chart.loaded = true;
-    chart.files = {};
-  
-    // Helper: find a zip entry for a given filename
+    const chartFilename = sortedChartNames[0];
+    const chartFile = chartEntries.find(entry => entry.relativePath === chartFilename).file;
+    const smContent = await chartFile.async("text");
+    const basePath = chartFilename.split("/").slice(0, -1).join("/");
+    const zipFileNames = [];
+    zipContent.forEach((relativePath, file) => {
+      if (!file.dir && relativePath.split("/").slice(0, -1).join("/") === basePath) {
+        zipFileNames.push(relativePath.split("/").pop());
+      }
+    });
+
     const findEntry = (filename) => {
       if (!filename) return null;
-  
-      // 1. Exact match
+
       let entry = zipContent.file(filename);
       if (entry) return entry;
-  
-      // 2. Relative to SM base path
+
       if (basePath) {
         entry = zipContent.file(basePath + "/" + filename);
         if (entry) return entry;
       }
-  
-      // 3. Case-insensitive, match on basename (safer than includes)
+
       const targetBase = filename.toLowerCase().split("/").pop();
       let found = null;
       zipContent.forEach((relativePath, file) => {
@@ -194,6 +183,27 @@ class LoadSongFolder {
       });
       return found;
     };
+
+    const loadText = async filename => {
+      const entry = findEntry(filename);
+      return entry ? await entry.async("text") : null;
+    };
+
+    const chart = await SMFile.parse(smContent, {
+      baseUrl: basePath,
+      chartFileName: chartFilename,
+      fileNames: zipFileNames,
+      loadText
+    }, SMFile.getChartFileExtension(chartFilename));
+
+    if (chart.error) {
+      this.showError(__("Error in chart file||Error en el archivo de chart"));
+      return;
+    }
+
+    chart.folderName = `Single_External_${chartFilename}`;
+    chart.loaded = true;
+    chart.files = {};
   
     const loadFileFromZip = async (filename, targetProp) => {
       if (!filename) return null;

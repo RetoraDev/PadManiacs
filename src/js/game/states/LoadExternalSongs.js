@@ -213,25 +213,21 @@ class LoadExternalSongs {
         chartFiles[file.name.toLowerCase()] = file;
       }
 
-      const chartFileNames = Object.keys(chartFiles).filter(name => name.endsWith(".sm"));
+      const chartFileNames = SMFile.sortChartFileNames(Object.keys(chartFiles));
 
       if (chartFileNames.length === 0) {
-        // No chart files the folder is empty or is not a chart folder
         return null;
       }
 
-      for (const smFileName of chartFileNames) {
+      for (const chartFileName of chartFileNames) {
         try {
-          // Try to parse the chart file
-          const content = await this.fileSystem.readFileContent(chartFiles[smFileName]);
-          try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(content, { type: 'external_dir', fileName: smFileName }); } catch (e) {}
-          const chart = await SMFile.parse(content, { files: chartFiles });
-          try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(chart, { type: 'external_dir_parsed', fileName: smFileName }); } catch (e) {}
+          const content = await this.fileSystem.readFileContent(chartFiles[chartFileName]);
+          try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(content, { type: 'external_dir', fileName: chartFileName }); } catch (e) {}
+          const chart = await SMFile.parse(content, { files: chartFiles, chartFileName }, SMFile.getChartFileExtension(chartFileName));
+          try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(chart, { type: 'external_dir_parsed', fileName: chartFileName }); } catch (e) {}
           
           if (chart && chart.difficulties && chart.difficulties.length > 0) {
-            // Chart file parsed successfully
-            chart.folderName = dirEntry.name || `External_Song_${smFileName}`;
-            // Relative path usable with FileSystemTools.getDirectory (NW.js/Cordova storage)
+            chart.folderName = dirEntry.name || `External_Song_${chartFileName}`;
             chart.externalPath = (dirEntry.fullPath || "").replace(/^\//, "");
             chart.isLocal = true;
             chart.isExternal = true;
@@ -239,8 +235,7 @@ class LoadExternalSongs {
             return chart;
           }
         } catch (parseError) {
-          // Failed to parse, continue loading next chart
-          console.warn(`Failed to parse ${smFileName}:`, parseError);
+          console.warn(`Failed to parse ${chartFileName}:`, parseError);
           continue;
         }
       }
@@ -415,18 +410,18 @@ class LoadExternalSongs {
    * @returns {Promise<Object|null>} The parsed chart, or null if none could be loaded
    */
   async processSongFiles(files, folderName) {
-    const chartFileNames = Object.keys(files).filter(name => name.endsWith(".sm"));
+    const chartFileNames = SMFile.sortChartFileNames(Object.keys(files));
     
     if (chartFileNames.length === 0) {
       return null;
     }
 
-    for (const smFileName of chartFileNames) {
+    for (const chartFileName of chartFileNames) {
       try {
-        const content = await this.fileSystem.readFileContent(files[smFileName]);
-        try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(content, { type: 'external_dir_map', fileName: smFileName }); } catch (e) {}
-        const chart = await SMFile.parse(content, { files });
-        try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(chart, { type: 'external_dir_map_parsed', fileName: smFileName }); } catch (e) {}
+        const content = await this.fileSystem.readFileContent(files[chartFileName]);
+        try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(content, { type: 'external_dir_map', fileName: chartFileName }); } catch (e) {}
+        const chart = await SMFile.parse(content, { files, chartFileName }, SMFile.getChartFileExtension(chartFileName));
+        try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(chart, { type: 'external_dir_map_parsed', fileName: chartFileName }); } catch (e) {}
         
         if (chart && chart.difficulties && chart.difficulties.length > 0) {
           chart.folderName = folderName;
@@ -434,7 +429,7 @@ class LoadExternalSongs {
           return chart;
         }
       } catch (parseError) {
-        console.warn(`Failed to parse ${smFileName}:`, parseError);
+        console.warn(`Failed to parse ${chartFileName}:`, parseError);
         continue;
       }
     }

@@ -349,11 +349,8 @@ class DecodeAvi {
 
       const dirEntry = await fileSystem.getDirectory(this.song.externalPath);
       const entries = await fileSystem.listFiles(dirEntry);
-      const chartEntry = entries.find(e => {
-        if (!e.name) return false;
-        const lower = e.name.toLowerCase();
-        return lower.endsWith(".sm")
-      });
+      const chartName = SMFile.pickChartFileName(entries.filter(entry => entry.name && !entry.isDirectory).map(entry => entry.name));
+      const chartEntry = entries.find(entry => entry.name === chartName);
       if (!chartEntry) return;
 
       const chartFile = await fileSystem.getFile(chartEntry);

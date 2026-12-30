@@ -66,26 +66,30 @@ class LoadLocalSongs {
     const baseUrl = `assets/songs/${folderName}/`;
     
     try {
-      // Try to load .sm file with same name as folder
-      let smUrl = baseUrl + folderName + '.sm';
-      let smContent = await FileTools.loadTextFile(smUrl);
-      
-      // If that fails, look for any .sm file in the folder
-      if (!smContent) {
-        const alternativeNames = ['song.sm', 'chart.sm', 'steps.sm'];
-        for (const name of alternativeNames) {
-          smContent = await FileTools.loadTextFile(baseUrl + name);
-          if (smContent) break;
+      let smContent = null;
+      let chartFormat = '';
+      let chartFileName = '';
+      const priority = SMFile.getChartFormatPriority();
+      const baseNames = [folderName, 'song', 'chart', 'steps'];
+      for (const baseName of baseNames) {
+        for (const extension of priority) {
+          const content = await FileTools.loadTextFile(`${baseUrl}${baseName}.${extension}`);
+          if (content) {
+            smContent = content;
+            chartFormat = extension;
+            chartFileName = `${baseName}.${extension}`;
+            break;
+          }
         }
+        if (smContent) break;
       }
 
       if (!smContent) {
-        throw new Error(`No .sm file found in ${folderName}`);
+        throw new Error(`No supported chart file found in ${folderName}`);
       }
 
-      // Parse the SM file
       try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(smContent, { type: 'local', baseUrl }); } catch (e) {}
-      const chart = await SMFile.parse(smContent, { baseUrl });
+      const chart = await SMFile.parse(smContent, { baseUrl, chartFileName }, chartFormat);
       try { if (typeof game !== 'undefined' && game.onSongLoad) game.onSongLoad.dispatch(chart, { type: 'local_parsed', baseUrl }); } catch (e) {}
       chart.folderName = folderName;
       chart.isLocal = true;
