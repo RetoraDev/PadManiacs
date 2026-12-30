@@ -485,6 +485,14 @@ class Window extends Phaser.Sprite {
   }
 
   /**
+   * Returns whether the window contains any setting or range items.
+   * @returns {boolean} True when left/right input should adjust item values
+   */
+  hasAdjustableItems() {
+    return this.items.some(item => item.type === 'setting' || item.type === 'range');
+  }
+
+  /**
    * Moves selection by the given direction and plays the navigation sound.
    * @param {string} direction - One of 'up', 'down', 'left', or 'right'
    */
@@ -501,10 +509,20 @@ class Window extends Phaser.Sprite {
         newIndex = Math.min(this.items.length - 1, this.selectedIndex + 1);
         break;
       case 'left':
-        this.handleLeft();
-        return;
+        if (this.hasAdjustableItems()) {
+          this.handleLeft();
+          return;
+        }
+        newIndex = Math.max(0, this.selectedIndex - Math.max(1, this.visibleItems));
+        break;
       case 'right':
-        this.handleRight();
+        if (this.hasAdjustableItems()) {
+          this.handleRight();
+          return;
+        }
+        newIndex = Math.min(this.items.length - 1, this.selectedIndex + Math.max(1, this.visibleItems));
+        break;
+      default:
         return;
     }
 
