@@ -448,6 +448,7 @@ class Editor {
   
     /** @type {CarouselMenu} Main editor home menu. */
     this.mainCarousel = new CarouselMenu(0, 0, leftWidth, game.height / 2, {
+      id: "editorMain",
       align: "left",
       bgcolor: "#9b59b6",
       fgcolor: "#ffffff",
@@ -973,6 +974,7 @@ class Editor {
    */
   showEditMenu() {
     const carousel = new CarouselMenu(0, 0, game.width / 2, game.height / 2, {
+      id: "editorEdit",
       align: "left",
       bgcolor: "#e67e22",
       fgcolor: "#ffffff",
@@ -994,6 +996,7 @@ class Editor {
    */
   showExportMenu() {
     const carousel = new CarouselMenu(0, 0, game.width / 2, game.height / 2, {
+      id: "editorProject",
       align: "left",
       bgcolor: "#e67e22",
       fgcolor: "#ffffff",

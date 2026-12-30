@@ -504,6 +504,7 @@ class CharacterSelect {
     this.updateEquipmentText('front_hair');
 
     this.customizationMenu = new CarouselMenu(0, 8, 100, 130, {
+      id: 'characterCustomization',
       bgcolor: "#2c3e50",
       fgcolor: "#ffffff",
       align: "left",

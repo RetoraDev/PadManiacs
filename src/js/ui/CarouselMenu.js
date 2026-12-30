@@ -49,6 +49,8 @@ class CarouselMenu extends Phaser.Sprite {
       gradient: true,
       itemHeight: 8,
       itemSpacing: 1,
+      id: null,
+      remember: true,
       menuName: null,
       dispatchMenuIn: true,
       dispatchMenuOut: true,
@@ -66,6 +68,16 @@ class CarouselMenu extends Phaser.Sprite {
     this.items = [];
     /** @type {number} Index of the currently selected item */
     this.selectedIndex = 0;
+    /** @type {?number} Remembered index waiting for its item to be added */
+    this.pendingRememberedIndex = null;
+
+    if (this.config.id && this.config.remember) {
+      const remembered = CarouselMenu.rememberedSelections[this.config.id];
+      if (Number.isInteger(remembered) && remembered > 0) {
+        this.selectedIndex = remembered;
+        this.pendingRememberedIndex = remembered;
+      }
+    }
     /** @type {number} Index of the mouse-hovered item */
     this.hoveredIndex = 0;
     /** @type {number} Index of the first visible item */
@@ -164,6 +176,10 @@ class CarouselMenu extends Phaser.Sprite {
     };
     
     this.items.push(item);
+
+    if (this.pendingRememberedIndex === index) {
+      this.pendingRememberedIndex = null;
+    }
     
     this.updateSelection();
     
@@ -285,6 +301,12 @@ class CarouselMenu extends Phaser.Sprite {
    * Runs the per-frame input and animation update.
    */
   update() {
+    if (this.pendingRememberedIndex !== null && this.items.length > 0 && this.pendingRememberedIndex >= this.items.length) {
+      this.pendingRememberedIndex = null;
+      this.selectedIndex = 0;
+      this.updateSelection();
+    }
+
     if (!this.inputEnabled || game.time.now == this.lastUpdate) return;
     
     this.lastUpdate = game.time.now;
@@ -450,6 +472,18 @@ class CarouselMenu extends Phaser.Sprite {
     if (!this.config.disableScrollBar) {
       this.updateScrollBar();
     }
+
+    if (this.pendingRememberedIndex === null) {
+      this.saveRememberedSelection();
+    }
+  }
+
+  /**
+   * Stores the current selection for this menu's configured id, when remembering is enabled.
+   */
+  saveRememberedSelection() {
+    if (!this.config.id || !this.config.remember) return;
+    CarouselMenu.rememberedSelections[this.config.id] = this.selectedIndex;
   }
   
 /**
@@ -898,6 +932,7 @@ class CarouselMenu extends Phaser.Sprite {
     });
     this.items = [];
     this.selectedIndex = 0;
+    this.pendingRememberedIndex = null;
     this.scrollOffset = 0;
     
     // Clean up scroll bar tween
@@ -934,3 +969,9 @@ class CarouselMenu extends Phaser.Sprite {
     super.destroy();
   }
 }
+
+/**
+ * In-memory selected index storage keyed by CarouselMenu config id.
+ * @type {Object<string, number>}
+ */
+CarouselMenu.rememberedSelections = {};

@@ -245,6 +245,7 @@ class MainMenu {
    */
   showHomeMenu() {
     const carousel = new CarouselMenu(0, game.height / 2 - 16, 112, 64, {
+      id: 'home',
       align: 'left',
       bgcolor: 'brown',
       fgcolor: '#ffffff',
@@ -275,6 +276,7 @@ class MainMenu {
    */
   startGame() {
     const carousel = new CarouselMenu(0, game.height / 2 - 16, 112,   64, {
+      id: 'startGame',
       align: 'left',
       bgcolor: 'brown',
       fgcolor: '#ffffff',
@@ -301,6 +303,7 @@ class MainMenu {
    */
   showExtraSongs() {
     const carousel = new CarouselMenu(0, game.height / 2 - 16, 112,   64, {
+      id: 'extraSongs',
       align: 'left',
       bgcolor: 'brown',
       fgcolor: '#ffffff',
@@ -333,6 +336,7 @@ class MainMenu {
    */
   showExtras() {
     const carousel = new CarouselMenu(0, game.height / 2 - 16, 112,   64, {
+      id: 'extras',
       align: 'left',
       bgcolor: 'brown',
       fgcolor: '#ffffff',
@@ -362,6 +366,7 @@ class MainMenu {
    */
   showFeedback() {
     const carousel = new CarouselMenu(0, game.height / 2 - 16, 112,   64, {
+      id: 'feedback',
       align: 'left',
       bgcolor: 'brown',
       fgcolor: '#ffffff',
