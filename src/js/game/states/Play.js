@@ -966,14 +966,14 @@ class Play {
       this._hudFlashTimer = null;
     }
 
-    this._pulseHudFlash();
+    this.pulseHudFlash();
   }
 
   /**
    * Runs one HUD flash pulse, then schedules the next one using the current BPM.
    * Re-reading the beat length each pulse keeps the effect in time across BPM changes.
    */
-  _pulseHudFlash() {
+  pulseHudFlash() {
     if (!this._hudFlashActive) return;
 
     game.tweens.removeFrom(this.hudFlashShape);
@@ -993,7 +993,7 @@ class Play {
     game.add.tween(this.hudFlashShape).to({ alpha: 0 }, interval, Phaser.Easing.Quadratic.Out, true);
     game.add.tween(this.hudFlashShape.scale).to({ x: 0.9, y: 0.9 }, interval, Phaser.Easing.Quadratic.Out, true);
 
-    this._hudFlashTimer = game.time.events.add(interval, this._pulseHudFlash, this);
+    this._hudFlashTimer = game.time.events.add(interval, this.pulseHudFlash, this);
   }
 
   /**

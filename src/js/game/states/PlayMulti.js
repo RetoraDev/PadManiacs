@@ -371,6 +371,10 @@ class PlayMulti extends Play {
     this.player1.update();
     this.player2.update();
     
+    if (this.started && Account.settings.enableTemperature && this.temperature) {
+      this.temperature.update(now, beat);
+    }
+    
     if (this.started) this.updateBackgrounds();
     
     this.hud.bringToTop();

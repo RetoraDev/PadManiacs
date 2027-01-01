@@ -548,6 +548,8 @@ class Settings {
       }
     );
     
+    game.onMenuIn.dispatch('settings', settingsWindow);
+    
     // Configure keybindings
     settingsWindow.addItem(__("(Configure keybindings|Configurar teclas)"), ">", () => this.showKeybindingsMenu());
     
@@ -565,8 +567,6 @@ class Settings {
     settingsWindow.addItem(__("(Import Backup Data|Importar Datos de Respaldo)"), "", () => this.importBackupData());
     settingsWindow.addItem(__("(Export Backup Data|Exportar Datos de Respaldo)"), "", () => this.exportBackupData());
     settingsWindow.addItem(__("(Restore Default Settings|Restaurar Configuración Predeterminada)"), "", () => this.confirmRestoreDefaults());
-    
-    game.onMenuIn.dispatch('settings', settingsWindow);
     
     settingsWindow.addItem(__("Apply||Aplicar"), "", () => {
       this.windowManager.remove(settingsWindow, true);
