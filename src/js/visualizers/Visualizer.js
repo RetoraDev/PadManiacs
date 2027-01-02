@@ -65,4 +65,77 @@ class Visualizer {
   clear() {
     this.graphics.clear();
   }
+
+  /**
+   * Normalizes a stored or localized visualizer label to its canonical key.
+   * @param {*} value - Stored visualizer setting value
+   * @returns {string} One of NONE, BPM, ACCURACY, or AUDIO
+   */
+  static normalizeType(value) {
+    const normalized = String(value || '').trim().toUpperCase();
+    switch (normalized) {
+      case 'AUDIO':
+        return 'AUDIO';
+      case 'ACCURACY':
+      case 'PRECISION':
+      case 'PRECISIÓN':
+        return 'ACCURACY';
+      case 'BPM':
+        return 'BPM';
+      case 'NONE':
+      case 'NINGUNO':
+      case 'NINGUNA':
+        return 'NONE';
+      default:
+        return 'NONE';
+    }
+  }
+
+  /**
+   * Builds a shared analyser tap for an HTML audio element.
+   * Keeps one audible media-element source path while analyser branches stay silent.
+   * @param {Object} scene - Scene owning the shared audio graph
+   * @param {HTMLAudioElement} audioElement - Element to analyse
+   * @param {number} fftSize - Analyser FFT size
+   * @returns {Object} Shared context, analyser, source, and cleanup handle
+   */
+  static createMediaElementAnalyser(scene, audioElement, fftSize = 64) {
+    if (!audioElement) throw new Error('No audio element');
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    let context = scene && scene.ensurePlayAudioContext ? scene.ensurePlayAudioContext() : null;
+    let ownsContext = false;
+
+    if (!context) {
+      context = (scene && scene._audioAnalysisContext) || new Ctor();
+      ownsContext = !scene;
+      if (scene) scene._audioAnalysisContext = context;
+    }
+
+    let source = scene && scene._audioAnalysisSource;
+    if (!source || source.context !== context) {
+      source = context.createMediaElementSource(audioElement);
+      if (scene) {
+        scene._audioAnalysisSource = source;
+        if (!scene._audioAnalysisOutputGain) {
+          const outputGain = context.createGain();
+          outputGain.gain.value = 1;
+          source.connect(outputGain);
+          outputGain.connect(context.destination);
+          scene._audioAnalysisOutputGain = outputGain;
+        }
+      } else {
+        source.connect(context.destination);
+      }
+    }
+
+    const analyser = context.createAnalyser();
+    analyser.fftSize = fftSize;
+    const silentGain = context.createGain();
+    silentGain.gain.value = 0;
+    source.connect(analyser);
+    analyser.connect(silentGain);
+    silentGain.connect(context.destination);
+
+    return { context, analyser, source, silentGain, ownsContext };
+  }
 }

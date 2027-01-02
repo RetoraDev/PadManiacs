@@ -127,8 +127,14 @@ class OnScreenKeyboard extends Phaser.Sprite {
     
     /** @type {boolean} Whether the symbol key layer is active */
     this.symbol = false;
-    /** @type {boolean} Whether shift mode is active */
+    /** @type {boolean} Whether virtual caps lock is active */
+    this.capsLock = false;
+    /** @type {boolean} Whether a physical Shift key is currently held */
+    this.shiftHeld = false;
+    /** @type {boolean} Effective shift state after applying held Shift to caps lock */
     this.shift = false;
+    /** @type {Set<string>} Physical Shift keys currently held */
+    this.physicalShiftKeys = new Set();
     
     /** @type {Phaser.Signal} Dispatched with the key and input value when a key is pressed */
     this.onDown = new Phaser.Signal();
@@ -146,27 +152,63 @@ class OnScreenKeyboard extends Phaser.Sprite {
    */
   addListeners() {
     inputManager.keyboardListener.onDown.add((_, event) => {
+      if (event.key === 'Shift') {
+        this.setPhysicalShift(event.code || event.key, true);
+        return;
+      }
+
       const direction = {
         ArrowUp: 'up',
         ArrowDown: 'down',
         ArrowLeft: 'left',
         ArrowRight: 'right'
       }[event.key];
-      
+
       if (direction) {
         this.moveCursor(direction);
         return;
       }
-      
+
       // Press the corresponding key
-      const key = this.keys.find(k => !k.gamepad && (k.code == event.key || k.char == event.key));
-      
+      const keyName = /^[A-Z]$/.test(event.key) ? event.key.toLowerCase() : event.key;
+      const key = this.keys.find(k => !k.gamepad && (k.code == event.key || k.code == keyName || k.char == event.key));
+
       if (key) {
         this.keyboardKey = key;
       }
     });
-    
-    inputManager.keyboardListener.onUp.add(() => this.keyboardKey = null);
+
+    inputManager.keyboardListener.onUp.add((_, event) => {
+      if (event && event.key === 'Shift') {
+        this.setPhysicalShift(event.code || event.key, false);
+        return;
+      }
+
+      this.keyboardKey = null;
+    });
+  }
+
+  /**
+   * Updates held physical Shift keys and recomputes the effective shift state.
+   * @param {string} code - Physical key code, such as ShiftLeft or ShiftRight
+   * @param {boolean} pressed - Whether the key is held
+   */
+  setPhysicalShift(code, pressed) {
+    if (pressed) {
+      this.physicalShiftKeys.add(code);
+    } else {
+      this.physicalShiftKeys.delete(code);
+    }
+
+    this.shiftHeld = this.physicalShiftKeys.size > 0;
+    this.updateShiftState();
+  }
+
+  /**
+   * Computes effective shift from caps lock inverted by held Shift.
+   */
+  updateShiftState() {
+    this.shift = this.capsLock !== this.shiftHeld;
   }
   
   /**
@@ -401,10 +443,11 @@ class OnScreenKeyboard extends Phaser.Sprite {
   }
   
   /**
-   * Toggles shift mode which uppercases typed input.
+   * Toggles virtual caps lock, which uppercases typed input unless Shift is held.
    */
   toggleShift() {
-    this.shift = !this.shift;
+    this.capsLock = !this.capsLock;
+    this.updateShiftState();
   }
   
   /**

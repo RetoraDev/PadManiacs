@@ -232,6 +232,8 @@ class BackgroundMusic {
    * @param {Object} songData - Song metadata including url, title, and sampleStart
    */
   playSong(songData) {
+    if (!this.audio) return;
+    
     // Stop current audio if playing
     this.audio.pause();
     this.audio.currentTime = 0;
@@ -275,8 +277,10 @@ class BackgroundMusic {
    * Stops playback and resets playback state.
    */
   stop() {
-    this.audio.pause();
-    this.audio.currentTime = 0;
+    if (this.audio) {
+      this.audio.currentTime = 0;
+      this.audio.pause();
+    }
     this.isPlaying = false;
     this.currentSong = null;
   }
@@ -303,7 +307,7 @@ class BackgroundMusic {
    */
   destroy() {
     this.stop();
-    this.audio.src = "";
+    if (this.audio) this.audio.src = "";
     this.audio = null;
     window.removeEventListener("visibilitychange", this.visibilityChangeListener);
     this.availableSongsCache = null;

@@ -678,14 +678,12 @@ class AudioTemperatureMeter {
         return;
       }
 
-      this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
-      this._ownsAudioContext = true;
-      this.analyser = this.audioContext.createAnalyser();
-      this.analyser.fftSize = 256;
+      const graph = Visualizer.createMediaElementAnalyser(this.scene, this.audio, 256);
+      this.audioContext = graph.context;
+      this.analyser = graph.analyser;
+      this._silentGain = graph.silentGain;
+      this._ownsAudioContext = graph.ownsContext;
       this.timeDataArray = new Uint8Array(this.analyser.fftSize);
-      const source = this.audioContext.createMediaElementSource(this.audio);
-      source.connect(this.analyser);
-      this.analyser.connect(this.audioContext.destination);
       this._resumeAudioContext();
     } catch (error) {
       this.analyser = null;
@@ -981,6 +979,10 @@ class AudioTemperatureMeter {
     if (this.analyser) {
       try { this.analyser.disconnect(); } catch (e) {}
       this.analyser = null;
+    }
+    if (this._silentGain) {
+      try { this._silentGain.disconnect(); } catch (e) {}
+      this._silentGain = null;
     }
     if (this.debugText) {
       this.debugText.destroy();

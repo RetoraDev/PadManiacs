@@ -158,21 +158,20 @@ class Settings {
         
     // Visualizer 
     const visualizerOptions = [
-      __("(None|Ninguno)"), 
-      "BPM", 
-      __("(Accuracy|Precisión)"), 
-      "Audio"
+      { key: 'NONE', label: __("(None|Ninguno)") },
+      { key: 'BPM', label: "BPM" },
+      { key: 'ACCURACY', label: __("(Accuracy|Precisión)") },
+      { key: 'AUDIO', label: "Audio" }
     ];
-    const currentVisualizer = Account.settings.visualizer || 'None';
-    const currentVisualizerIndex = visualizerOptions.indexOf(currentVisualizer);
+    const currentVisualizer = Visualizer.normalizeType(Account.settings.visualizer);
+    const currentVisualizerIndex = Math.max(0, visualizerOptions.findIndex(opt => opt.key === currentVisualizer));
     
     settingsWindow.addSettingItem(
       __("(Visualizer|Visualizador)"),
-      visualizerOptions,
+      visualizerOptions.map(opt => opt.label),
       currentVisualizerIndex,
       index => {
-        const selectedVisualizer = visualizerOptions[index];
-        Account.settings.visualizer = selectedVisualizer;
+        Account.settings.visualizer = visualizerOptions[index].key;
         saveAccount();
       }
     );

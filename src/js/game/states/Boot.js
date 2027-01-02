@@ -38,23 +38,8 @@ class Boot {
 
     // Check if game crashed last time
     this.checkForCrashRecovery();
-
-    this.showWebGLFallbackNotice();
   }
 
-  /**
-   * Shows a one-time notification when boot had to fall back from WebGL to Canvas.
-   */
-  showWebGLFallbackNotice() {
-    const flag = typeof WEBGL_FALLBACK_FLAG !== 'undefined' ? WEBGL_FALLBACK_FLAG : 'pm_webgl_fallback_notice';
-    if (localStorage.getItem(flag) !== '1') return;
-    localStorage.removeItem(flag);
-    game.time.events.add(300, () => {
-      if (window.notifications && typeof window.notifications.show === 'function') {
-        window.notifications.show(__("WebGL was not compatible. Switched to Canvas.||WebGL no era compatible. Se cambió a Canvas."), 5000, 'warning');
-      }
-    });
-  }
   /**
    * Checks a local storage flag to detect whether the game crashed on the previous
    * session and clears it while marking the account for a later bug report dialog.

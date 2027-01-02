@@ -654,7 +654,7 @@ class Player {
    * @param {number} [duration=25] - Vibration duration in milliseconds
    */
   vibrate(duration = 25) {
-    Account.settings.hapticFeedback && this.this.gamepad.vibrate(duration);
+    Account.settings.hapticFeedback && this.gamepad.vibrate(duration);
   }
   
   /**

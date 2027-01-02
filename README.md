@@ -48,6 +48,8 @@ Then go to user songs menu and hit "Load External Songs"
 
 You can add as many songs as desired.
 
+PadManiacs supports StepMania `.sm`, `.ssc`, and `.dwi` chart files. Supported difficulties and game modes are detected automatically, and when a song provides multiple chart formats you can choose their priority order in Settings. DWI files that omit audio, background, or banner metadata will inherit missing media from a sibling `.sm` or `.ssc` chart while keeping the DWI's timing and notes.
+
 > Note in browser you can't load songs this way. Use "Load Single Song" instead
 
 ### AVI background videos
@@ -93,7 +95,6 @@ Accessible from the main menu, the Add-on Manager allows you to:
 
 ## Known Limitations
 
-- SSC chart format support is not implemented
 - .AVI background videos are not playable by browsers directly; they are decoded to MP4 with ffmpeg-wasm-lite on demand, which can take a few minutes for long videos
 - Web version requires manual song loading
 - Double charts are not supported since it's hard to implement Single Player Doubles on mobile

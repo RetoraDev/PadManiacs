@@ -89,7 +89,7 @@ class Play {
     /** @type {boolean} Whether the chart includes a lyrics file */
     this.hasLyricsFile = this.song.chart.lyricsContent ? true : false;
     /** @type {string} Active visualizer type from account settings */
-    this.visualizerType = Account.settings.visualizer || 'NONE';
+    this.visualizerType = Visualizer.normalizeType(Account.settings.visualizer);
     /** @type {number} Timestamp of the last visualizer redraw */
     this.lastVisualizerUpdateTime = 0;
     /** @type {?Metronome} Beats-per-minute metronome display */

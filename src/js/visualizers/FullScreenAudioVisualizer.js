@@ -53,6 +53,12 @@ class FullScreenAudioVisualizer {
     this.bufferLength = 0;
     /** @type {Uint8Array|null} Smoothed frequency data buffer */
     this.frequencyData = null;
+    /** @type {Uint8Array|null} Raw time-domain waveform buffer */
+    this.timeDomainData = null;
+    /** @type {Float32Array|null} Temporally smoothed waveform samples */
+    this.waveformValues = null;
+    /** @type {boolean} Whether temporal waveform history has been initialized */
+    this.waveformInitialized = false;
     /** @type {boolean} Whether the visualizer is active and analyzing */
     this.isActive = false;
     /** @type {boolean} Whether this instance owns the AudioContext */
@@ -234,25 +240,48 @@ class FullScreenAudioVisualizer {
    * Draws a time-domain waveform across the screen.
    */
   drawWaveform() {
-    const waveformData = new Uint8Array(this.bufferLength);
-    this.analyser.getByteTimeDomainData(waveformData);
-    
+    const length = this.analyser.fftSize;
+    if (!this.timeDomainData || this.timeDomainData.length !== length) {
+      this.timeDomainData = new Uint8Array(length);
+      this.waveformValues = new Float32Array(length);
+      this.waveformInitialized = false;
+    }
+
+    this.analyser.getByteTimeDomainData(this.timeDomainData);
+
+    const temporalKeep = 0.6;
+    const temporalNew = 0.4;
+    for (let i = 0; i < length; i++) {
+      const sample = (this.timeDomainData[i] - 128) / 128;
+      if (!this.waveformInitialized) {
+        this.waveformValues[i] = sample;
+      } else {
+        this.waveformValues[i] = this.waveformValues[i] * temporalKeep + sample * temporalNew;
+      }
+    }
+    this.waveformInitialized = true;
+
+    const centerY = game.height / 2;
+    const amplitude = game.height / 2;
+    const sliceWidth = length > 1 ? game.width / (length - 1) : game.width;
+    const weights = [1 / 16, 4 / 16, 6 / 16, 4 / 16, 1 / 16];
+
     this.graphics.lineStyle(2, this.options.barColor, 0.8);
-    
-    const sliceWidth = game.width / this.bufferLength;
-    let x = 0;
-    
-    for (let i = 0; i < this.bufferLength; i++) {
-      const v = waveformData[i] / 128.0;
-      const y = (v * game.height) / 2;
-      
+
+    for (let i = 0; i < length; i++) {
+      let smoothed = 0;
+      for (let k = -2; k <= 2; k++) {
+        const index = Math.max(0, Math.min(length - 1, i + k));
+        smoothed += this.waveformValues[index] * weights[k + 2];
+      }
+
+      const x = i * sliceWidth;
+      const y = centerY + smoothed * amplitude;
       if (i === 0) {
         this.graphics.moveTo(x, y);
       } else {
         this.graphics.lineTo(x, y);
       }
-      
-      x += sliceWidth;
     }
   }
 
@@ -426,6 +455,9 @@ class FullScreenAudioVisualizer {
     this.audioContext = null;
     this.dataArray = null;
     this.frequencyData = null;
+    this.timeDomainData = null;
+    this.waveformValues = null;
+    this.waveformInitialized = false;
   }
 
   // Static method to create visualizer with default settings
